@@ -13,11 +13,13 @@ const AVATAR_SPREAD = 35 * DEG;
 const FLY_MS = 800;
 const LOOK_MS = 600;
 
+// 섬: 어둡고 낡은 콘크리트(빛바랜 회갈색), 해설자 표식: 한국 측 #3e5c8a · 일본 측 #8a4b3e, 장소 표시: 먹색
 const C = {
-  sky: 0xc9d4dc, sea: 0x22374f, ground: 0x6f6b64, wall: 0xa7abae, rock: 0x57534d,
-  concrete: [0x8d9297, 0x9a9ea2, 0x80868c, 0xa3a39c], old: 0x6c655d, brick: 0x8a4a35, pier: 0x9aa0a4,
-  marker: 0x2a74ad, kr: 0x35648f, jp: 0x8f4a35, head: 0xe6e1d7,
+  sky: 0xc9d4dc, sea: 0x22374f, ground: 0x58544e, wall: 0x8c8c88, rock: 0x4a463f,
+  concrete: [0x7b7d7d, 0x86847f, 0x6f716f, 0x8b877f], old: 0x5c544b, brick: 0x7d4636, pier: 0x878b8c,
+  marker: 0x1b2230, kr: 0x3e5c8a, jp: 0x8a4b3e, pole: 0xd8d2c6, base: 0x1b2230,
 };
+const POLE = 0.42; // 해설자 표식을 세운 막대 높이
 
 // 남북으로 긴 섬 윤곽 (x 동쪽+, z 남쪽+)
 const OUTLINE = [[-6, -62], [6, -60], [13, -48], [18, -30], [21, -8], [21, 14], [19, 36], [14, 52], [6, 62], [-6, 64],
@@ -49,10 +51,41 @@ function windowTexture() {
   cv.width = 32; cv.height = 32;
   const g = cv.getContext('2d');
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, 32, 32);
-  g.fillStyle = '#4a4f57'; g.fillRect(9, 9, 14, 13);
-  g.fillStyle = '#d8d8d4'; g.fillRect(0, 28, 32, 4);
+  g.fillStyle = 'rgba(58, 50, 42, .22)'; g.fillRect(10, 21, 12, 7); // 창 아래 빗물 얼룩
+  g.fillStyle = '#383c42'; g.fillRect(9, 9, 14, 13);
+  g.fillStyle = '#cdc8be'; g.fillRect(0, 28, 32, 4);
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 해설자 표식: 사진 보기의 .g-mark와 같은 그림(측 색 원 + 흰 테두리 + 흰 '공식 입장 문서' 아이콘).
+// 말하는 쪽은 바깥에 황동색 빛 테두리를 더 그립니다. 원 크기는 두 상태 모두 같습니다.
+const DOC_ICON = ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M8.5 12.5h7M8.5 16h7'];
+const MARK_R = 44 / 128; // 텍스처 한 변 대비 흰 테두리 원의 반지름
+function markerTexture(color, speaking) {
+  const S = 128; const c = S / 2;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  const disc = (r, fill) => { g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
+  if (speaking) {
+    const glow = g.createRadialGradient(c, c, 46, c, c, 63);
+    glow.addColorStop(0, 'rgba(200, 150, 62, .8)');
+    glow.addColorStop(1, 'rgba(200, 150, 62, 0)');
+    disc(63, glow);
+    disc(50, '#c8963e');
+  }
+  disc(44, '#ffffff');
+  disc(39, `#${color.toString(16).padStart(6, '0')}`);
+  g.save();
+  g.translate(c - 21, c - 21);
+  g.scale(42 / 24, 42 / 24);
+  g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const d of DOC_ICON) g.stroke(new Path2D(d));
+  g.restore();
+  const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -95,7 +128,7 @@ export function createMap({ container, layer, spots, onPin }) {
   extrude(new THREE.Shape(toShape(1)), GROUND + 1, C.ground);
   const wall = new THREE.Shape(toShape(1));
   wall.holes.push(new THREE.Path(toShape(0.93).reverse()));
-  extrude(wall, GROUND + 1.7, C.wall);
+  extrude(wall, GROUND + 2.4, C.wall);
 
   // 가운데 암반 언덕과 그 위의 3号棟
   const hill = new THREE.Mesh(new THREE.CylinderGeometry(5, 11, 7, 9), mat(C.rock));
@@ -155,21 +188,23 @@ export function createMap({ container, layer, spots, onPin }) {
     return { s, el, pos: new THREE.Vector3(s.map.x, GROUND + 2.6, s.map.z) };
   });
 
-  // 해설자 아바타 (크기·모양·밝기 동일, 색만 다름)
+  // 해설자 표식: 작은 막대 위에 세운 둥근 표식(크기·모양 동일, 색만 다름). 표식은 늘 카메라를 향합니다.
   const sides = {
     kr: { color: C.kr, flag: 'flag-kr.svg', label: '한국 측 공식 입장 해설자' },
     jp: { color: C.jp, flag: 'flag-jp.svg', label: '일본 측 공식 입장 해설자' },
   };
   const avatars = {};
+  const poleGeo = new THREE.CylinderGeometry(0.022, 0.022, POLE, 8);
+  const baseGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.03, 16);
   for (const [key, info] of Object.entries(sides)) {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshLambertMaterial({ color: info.color });
-    const headMat = new THREE.MeshLambertMaterial({ color: C.head });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.28, 4, 10), bodyMat);
-    body.position.y = 0.26;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), headMat);
-    head.position.y = 0.62;
-    g.add(body, head);
+    const pole = new THREE.Mesh(poleGeo, mat(C.pole));
+    pole.position.y = POLE / 2;
+    const base = new THREE.Mesh(baseGeo, mat(C.base));
+    base.position.y = 0.015;
+    const tex = { idle: markerTexture(info.color, false), talk: markerTexture(info.color, true) };
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.idle, transparent: true, depthWrite: false }));
+    g.add(base, pole, sprite);
     g.visible = false;
     scene.add(g);
     const tag = document.createElement('div');
@@ -180,7 +215,62 @@ export function createMap({ container, layer, spots, onPin }) {
     const bubble = document.createElement('p'); bubble.className = 'bubble';
     tag.append(name, bubble);
     layer.append(tag);
-    avatars[key] = { g, mats: [bodyMat, headMat], tag, bubble, anchor: new THREE.Vector3() };
+    avatars[key] = { g, sprite, tex, tag, bubble, anchor: new THREE.Vector3() };
+  }
+  // 표식 크기: 넓은 화면에서 사진 보기 표식(72px)과 비슷하게, 휴대폰에서는 조금 작게. 이름표는 표식 바로 위에 붙습니다.
+  const markScale = () => (container.clientWidth < 760 ? 0.3 : 0.36);
+  function sizeMarks() {
+    const s = markScale();
+    for (const a of Object.values(avatars)) {
+      a.sprite.scale.set(s, s, 1);
+      a.sprite.position.y = POLE + s * MARK_R;
+      a.anchor.copy(a.g.position);
+      a.anchor.y += POLE + s * 0.78 + 0.03;
+    }
+  }
+  // 두 표식이 패널을 뺀 빈 화면 안에 함께 보이도록(사진 보기의 28%·72%처럼) 벌림 각도를 화면 폭에 맞춥니다.
+  let here = null;
+  let aimed = false; // 도착한 뒤 학생이 아직 시선을 움직이지 않았는지
+  let reach = { dist: AVATAR_DIST, pitch: -0.04 };
+  const focal = () => container.clientHeight / 2 / Math.tan((62 * DEG) / 2);
+  function spreadAngle() {
+    const w = container.clientWidth - inset.right;
+    if (w <= 0 || !container.clientHeight) return AVATAR_SPREAD;
+    return Math.min(AVATAR_SPREAD, Math.atan((w * 0.25) / focal()));
+  }
+  // 이름표 위끝~받침이 위 바와 아래 패널 사이 빈 곳 가운데에 다 들어오도록 거리와 고개 각도를 정합니다(좁으면 조금 물러섭니다).
+  function fitReach() {
+    const h = container.clientHeight;
+    const free = h - inset.bottom - inset.top;
+    if (!h || free < 80) return { dist: AVATAR_DIST, pitch: -0.04 };
+    const f = focal(); const yc = (h - inset.bottom) / 2; const ym = inset.top + free / 2;
+    const s = markScale(); const tagH = 26;
+    const ha = POLE + s * 0.78 + 0.03 - EYE;
+    const want = (2 * (yc - ym) - tagH) / f;
+    for (let d = AVATAR_DIST; ; d += 0.1) {
+      const ta = Math.atan2(ha, d); const tb = Math.atan2(-EYE, d);
+      let lo = -0.6; let hi = 0.45;
+      for (let i = 0; i < 30; i++) {
+        const p = (lo + hi) / 2;
+        if (Math.tan(ta - p) + Math.tan(tb - p) > want) lo = p; else hi = p;
+      }
+      const p = (lo + hi) / 2;
+      const span = f * (Math.tan(ta - p) - Math.tan(tb - p)) + tagH;
+      if (span <= free * 0.9 || d >= 4.2) return { dist: d, pitch: p };
+    }
+  }
+  function placeAvatars() {
+    reach = fitReach();
+    if (here) {
+      const yaw = here.map.yaw * DEG; const sp = spreadAngle();
+      for (const [key, sign] of [['kr', -1], ['jp', 1]]) {
+        const a = yaw + sign * sp;
+        avatars[key].g.position.set(here.map.x + Math.sin(a) * reach.dist, GROUND, here.map.z - Math.cos(a) * reach.dist);
+      }
+      if (aimed && anim?.kind === 'fly') anim.to.pitch = reach.pitch;
+      else if (aimed && !anim) view.pitch = reach.pitch;
+    }
+    sizeMarks();
   }
 
   // ── 카메라 상태 ────────────────────────────────
@@ -242,6 +332,7 @@ export function createMap({ container, layer, spots, onPin }) {
   }
   // 학생이 조작하면: 시선 이동은 즉시 멈추고, 장소 이동은 바로 도착시킵니다.
   function interrupt() {
+    aimed = false;
     if (!anim) return;
     if (anim.kind === 'fly') setView(anim.to);
     anim = null;
@@ -305,6 +396,7 @@ export function createMap({ container, layer, spots, onPin }) {
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     if (mode === 'overview' && !anim) view.dist = clamp(view.dist, limits().dist);
+    placeAvatars();
     dirty = true;
   }
   new ResizeObserver(resize).observe(container);
@@ -356,27 +448,25 @@ export function createMap({ container, layer, spots, onPin }) {
     for (const a of Object.values(avatars)) {
       a.bubble.textContent = '';
       a.tag.classList.remove('speaking');
-      a.g.scale.setScalar(1);
-      a.mats.forEach((m) => m.emissive.setHex(0));
+      a.sprite.material.map = a.tex.idle;
     }
+    dirty = true;
   }
   function flyTo(id) {
     const s = spots.find((x) => x.id === id);
     if (!s) return;
     mode = id;
+    here = s;
+    aimed = true;
     quiet();
     const yaw = s.map.yaw * DEG;
-    for (const [key, sign] of [['kr', -1], ['jp', 1]]) {
-      const a = yaw + sign * AVATAR_SPREAD;
-      const av = avatars[key];
-      av.g.position.set(s.map.x + Math.sin(a) * AVATAR_DIST, GROUND, s.map.z - Math.cos(a) * AVATAR_DIST);
-      av.g.visible = true;
-      av.anchor.copy(av.g.position).add(new THREE.Vector3(0, 0.78, 0));
-    }
-    animateTo({ target: new THREE.Vector3(s.map.x, GROUND + EYE, s.map.z), yaw, pitch: -0.04, dist: 0.01, fov: 62 }, FLY_MS, 'fly');
+    placeAvatars();
+    for (const av of Object.values(avatars)) av.g.visible = true;
+    animateTo({ target: new THREE.Vector3(s.map.x, GROUND + EYE, s.map.z), yaw, pitch: reach.pitch, dist: 0.01, fov: 62 }, FLY_MS, 'fly');
   }
   function overview() {
     mode = 'overview';
+    here = null;
     quiet();
     for (const a of Object.values(avatars)) a.g.visible = false;
     animateTo({ target: home().target, pitch: -0.6, dist: fitDist(), fov: 50 }, FLY_MS, 'fly');
@@ -396,6 +486,7 @@ export function createMap({ container, layer, spots, onPin }) {
   }
   function lookAt(side) {
     if (mode === 'overview') return;
+    aimed = false;
     const av = avatars[side];
     const dx = av.g.position.x - view.target.x; const dz = av.g.position.z - view.target.z;
     const yaw = Math.atan2(dx, -dz);
@@ -414,12 +505,13 @@ export function createMap({ container, layer, spots, onPin }) {
       av.bubble.append(cite);
     }
     av.tag.classList.add('speaking');
-    av.g.scale.setScalar(1.08);
-    av.mats.forEach((m) => m.emissive.setHex(0x262626));
+    av.sprite.material.map = av.tex.talk;
+    dirty = true;
     lookAt(side);
   }
   function rotate(step) {
     if (anim?.kind === 'fly') interrupt();
+    aimed = false;
     animateTo({ yaw: view.yaw + step * (mode === 'overview' ? -30 : 30) * DEG }, reduced ? 0 : 400, 'look');
   }
   function setDone(doneIds) {

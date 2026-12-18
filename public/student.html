@@ -4,85 +4,125 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>학생 — 유엔 특별보고관 · 하시마 현지 방문 조사</title>
-  <meta name="theme-color" content="#14243a">
+  <meta name="theme-color" content="#1b2230">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&amp;display=swap">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header class="topbar">
-    <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span></span>
+    <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span><span class="brand-short" aria-hidden="true">특별보고관 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
     <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
     <button class="btn ghost small" id="logout" type="button">나가기</button>
   </header>
 
-  <!-- ② 임무 지령서: 첫 화면엔 핵심만, 나머지는 접기 -->
-  <section id="brief" class="brief-wrap" hidden>
-    <img class="cover-img" src="cover.svg" alt="">
-    <article class="dossier" aria-labelledby="brief-title">
-      <div class="stamp">
-        <span class="un-badge"><span class="un-mark">UN</span>유엔 인권이사회 · 특별보고관</span>
-        <span class="no" id="brief-no"></span>
+  <!-- ② 임무 지령서: 사진 띠(파견 문구) → 장소마다 3단계 → 다섯 장소 → 시작 / 긴 설명은 오른쪽 접기 -->
+  <section id="brief" class="brief-wrap" hidden aria-labelledby="brief-title">
+    <header class="brief-hero">
+      <div class="hero-inner">
+        <p class="mission-stamp" id="brief-no">MISSION</p>
+        <h2 class="hero-title" id="brief-title">임무 지령서</h2>
+        <p class="role-line">
+          <span><b>역할</b> 유엔 특별보고관</span>
+          <span><b>임무</b> 다섯 장소 현지 방문 조사</span>
+          <span><b>제출</b> 특별보고관 보고서</span>
+        </p>
       </div>
+      <p class="photo-credit">사진: <a href="https://commons.wikimedia.org/wiki/File:Hashima,_Nagasaki,_Japan,_20240814_1424_3412.jpg" target="_blank" rel="noopener">Jakub Hałun / Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (흑백 보정)</p>
+    </header>
 
-      <div class="brief-grid">
-        <div class="brief-main">
-          <h2 id="brief-title">📄 임무 지령서</h2>
-          <div class="lead" id="brief-lead"></div>
-          <div class="actions">
-            <button class="btn big" id="start" type="button">🚢 현지 방문 조사 시작</button>
-          </div>
-          <div class="route">
-            <p class="route-title">조사할 다섯 장소 <small>(섬 동쪽 부두에서 출발)</small></p>
-            <ol class="route-chips" id="brief-route"></ol>
-          </div>
+    <div class="brief-body">
+      <div class="brief-main">
+        <h3 class="brief-h">조사 방법 · 장소마다 3단계</h3>
+        <ol class="method">
+          <li><span class="n">1</span><b>두 해설 보기</b><small>한국 정부 · 일본 정부의 공식 입장</small></li>
+          <li><span class="n">2</span><b>해설자에게 묻기</b><small>자료 카드 근거로, 출처와 함께 답해요</small></li>
+          <li><span class="n">3</span><b>보고관 수첩 한 줄</b><small>확인한 것과 갈리는 점을 내가 직접</small></li>
+          <li class="final"><span class="n" aria-hidden="true">★</span><b>특별보고관 보고서</b><small>다섯 곳을 마치면 열려요</small></li>
+        </ol>
+        <h3 class="brief-h">조사할 다섯 장소 <small>(섬 동쪽 부두에서 출발)</small></h3>
+        <ol class="route-chips" id="brief-route"></ol>
+        <div class="actions">
+          <button class="btn big start-btn" id="start" type="button">🚢 현지 방문 조사 시작</button>
         </div>
-
-        <section class="compare" aria-labelledby="cmp-title">
-          <h3 id="cmp-title"></h3>
-          <p class="cmp-ctx" id="cmp-ctx"></p>
-          <ol class="cmp-rows" id="cmp-rows"></ol>
-          <p class="cmp-q" id="cmp-q"></p>
-        </section>
+        <p class="roleplay" id="brief-roleplay"></p>
       </div>
 
-      <div class="folds">
-        <details>
-          <summary>⚖️ 두 정부는 이 표현을 어떻게 설명했나요?</summary>
-          <div class="interpret" id="cmp-interpret"></div>
-        </details>
-        <details>
-          <summary>📌 파견 이유</summary>
-          <div id="brief-why"></div>
-        </details>
-        <details>
-          <summary>🎯 조사 목적</summary>
-          <p id="brief-purpose"></p>
-        </details>
-        <details>
-          <summary>📏 보고관 수칙</summary>
-          <ul class="rules" id="brief-rules"></ul>
-        </details>
-        <details>
-          <summary>🌏 SDG 연결</summary>
-          <p id="brief-sdg"></p>
-        </details>
-        <details>
-          <summary>💬 조사 전에 — 증언 자료 · 개인정보 안내</summary>
-          <p class="note-box" id="brief-care"></p>
-          <p class="note-box privacy" id="brief-privacy"></p>
-        </details>
+      <div class="brief-side">
+        <h3 class="brief-h">조사 전에 <small>(눌러서 펼쳐 보기)</small></h3>
+        <div class="folds">
+          <details>
+            <summary>왜 파견되었나요?</summary>
+            <div class="fold-body">
+              <div class="brief-lead" id="brief-lead"></div>
+              <div id="brief-why"></div>
+              <h4 class="fold-h">조사 목적</h4>
+              <p id="brief-purpose"></p>
+              <h4 class="fold-h">SDG 연결</h4>
+              <p id="brief-sdg"></p>
+            </div>
+          </details>
+          <details>
+            <summary><span id="cmp-title">같은 발언, 세 가지 표현</span></summary>
+            <div class="fold-body">
+              <section class="compare" aria-labelledby="cmp-title">
+                <p class="cmp-ctx" id="cmp-ctx"></p>
+                <ol class="cmp-rows" id="cmp-rows"></ol>
+                <p class="cmp-q" id="cmp-q"></p>
+              </section>
+              <h4 class="fold-h">두 정부는 이 표현을 어떻게 설명했나요?</h4>
+              <div class="interpret" id="cmp-interpret"></div>
+            </div>
+          </details>
+          <details>
+            <summary>보고관 수칙 3가지</summary>
+            <div class="fold-body"><ul class="rules" id="brief-rules"></ul></div>
+          </details>
+          <details>
+            <summary>증언 자료 · 개인정보 안내</summary>
+            <div class="fold-body">
+              <p class="note-box" id="brief-care"></p>
+              <p class="note-box privacy" id="brief-privacy"></p>
+            </div>
+          </details>
+        </div>
       </div>
-      <p class="roleplay" id="brief-roleplay"></p>
-    </article>
+    </div>
   </section>
 
   <!-- ③ 조사 맵 -->
   <section id="map" class="map-wrap" hidden>
     <div id="scene" class="scene"></div>
     <div id="labels" class="labels" aria-live="polite"></div>
+
+    <!-- 장소 사진 보기(기본): 하시마 전경을 흑백으로 깔고, 두 해설자는 '공식 입장 문서' 표식으로 보여 줍니다 -->
+    <div id="photo" class="photo-layer" hidden aria-hidden="true"></div>
+    <div id="spot-title" class="spot-title" hidden>
+      <p id="st-ja" class="st-ja"></p>
+      <h2 id="st-ko" class="st-ko serif"></h2>
+      <span id="st-pill" class="st-pill"></span>
+    </div>
+    <div id="guides" class="guides" hidden aria-live="polite">
+      <p class="g-bubble kr" id="bubble-kr" hidden></p>
+      <p class="g-bubble jp" id="bubble-jp" hidden></p>
+      <div class="guide kr" id="guide-kr">
+        <span class="g-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 12.5h7M8.5 16h7"/></svg></span>
+        <b class="g-name"><img class="flag" src="flag-kr.svg" alt="">한국 측 공식 입장 해설자</b>
+      </div>
+      <div class="guide jp" id="guide-jp">
+        <span class="g-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 12.5h7M8.5 16h7"/></svg></span>
+        <b class="g-name"><img class="flag" src="flag-jp.svg" alt="">일본 측 공식 입장 해설자</b>
+      </div>
+    </div>
+    <div id="view-bar" class="view-bar" hidden>
+      <button class="btn small view-toggle" id="view-toggle" type="button">🧭 3D 모형으로 보기</button>
+      <p class="view-credit" id="photo-credit">사진: 하시마 전경(장소별 사진 아님) · <a href="https://commons.wikimedia.org/wiki/File:Hashima,_Nagasaki,_Japan,_20240814_1424_3412.jpg" target="_blank" rel="noopener">Jakub Hałun / Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (흑백 보정)</p>
+    </div>
 
     <div class="hud">
       <div class="hud-bar">
@@ -119,6 +159,7 @@
         <button class="sheet-toggle" id="sheet-toggle" type="button" aria-expanded="true" aria-controls="sheet-body">▾ 접기</button>
       </div>
       <div class="sheet-body" id="sheet-body"></div>
+      <div class="sheet-foot" id="sheet-foot"></div>
     </aside>
   </section>
 

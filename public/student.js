@@ -11,7 +11,7 @@ $('#logout').addEventListener('click', () => { session.clear(); location.href = 
 
 const data = await call('/api/mission');
 const { mission, route: places = [] } = data;
-$('#who').textContent = `특별보고관 ${data.me.id}`;
+$('#who').replaceChildren(el('span', { class: 'who-label', text: '특별보고관 ' }), data.me.id);
 
 const NUM = '①②③④⑤⑥⑦⑧⑨';
 const link = (url, text) => el('a', { href: url, target: '_blank', rel: 'noopener', text });
@@ -24,7 +24,7 @@ function marked(text, mark) {
 }
 
 function renderCompare(c) {
-  $('#cmp-title').textContent = `🔍 ${c.title}`;
+  $('#cmp-title').textContent = c.title;
   $('#cmp-ctx').textContent = c.context;
   $('#cmp-rows').replaceChildren(...c.rows.map((r) => el('li', { class: `cmp-row ${r.lang}` },
     el('div', { class: 'cmp-head' },
@@ -45,7 +45,8 @@ function renderCompare(c) {
 
 function renderBrief() {
   const b = mission.briefing;
-  $('#brief-no').textContent = `No. ${mission.code}`;
+  $('#brief-no').textContent = `MISSION · ${mission.code}`;
+  $('#brief-title').replaceChildren(`특별보고관 ${data.me.id} 님은`, el('br'), '하시마(端島, 군함도)에 파견되었습니다.');
   $('#brief-lead').replaceChildren(...b.lead.map((t) => el('p', { text: t })));
   if (b.compare) renderCompare(b.compare);
   $('#brief-route').replaceChildren(...places.map((p, i) => el('li', {},
@@ -57,8 +58,8 @@ function renderBrief() {
     el('li', {}, el('span', { class: 'icon', 'aria-hidden': 'true', text: r.icon }),
       el('div', {}, el('b', { text: `${NUM[i]} ${r.title}` }), r.text))));
   $('#brief-sdg').textContent = b.sdg;
-  $('#brief-care').textContent = `💬 ${b.care}`;
-  $('#brief-privacy').textContent = `🔒 ${b.privacy}`;
+  $('#brief-care').textContent = b.care;
+  $('#brief-privacy').textContent = b.privacy;
   $('#brief-roleplay').textContent = mission.roleplay;
 }
 renderBrief();
@@ -70,12 +71,13 @@ $('#start').addEventListener('click', async () => {
 
 // ── ③ 조사 맵 ───────────────────────────────────────────
 // 지도는 학생이 끌어서 둘러봅니다. 카메라가 스스로 움직이는 건 핀을 눌렀을 때와 해설자가 말할 때뿐입니다.
-const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false, asks: {}, askSide: 'kr', asking: false };
+const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false, asks: {}, askSide: 'kr', asking: false, view: 'photo' };
 const SIDE = {
   kr: { flag: 'flag-kr.svg', title: '한국 정부 입장 해설', who: '한국 측 공식 입장 해설자', original: '📌 한국 측 원문' },
   jp: { flag: 'flag-jp.svg', title: '일본 정부 입장 해설', who: '일본 측 공식 입장 해설자', original: '📌 일본 정부 원문 한 문장' },
 };
 const WIDE = matchMedia('(min-width: 900px)');
+const NARROW = matchMedia('(max-width: 760px)');
 const num = (id) => NUM[id - 1] ?? String(id);
 const spotOf = (id) => M.data.spots.find((s) => s.id === id);
 const stateOf = (id) => M.data.progress[id] ?? {};
@@ -163,7 +165,8 @@ function openSpot(id) {
   M.current = id;
   M.dirty = false;
   M.map?.flyTo(id);
-  setPlace(); renderChips(); renderSheet(s);
+  photoQuiet(); renderSpotTitle(s);
+  setPlace(); renderChips(); renderSheet(s); syncSpotView();
 }
 
 function closeSpot() {
@@ -171,7 +174,45 @@ function closeSpot() {
   M.current = null;
   $('#sheet').hidden = true;
   M.map?.overview();
-  setPlace(); renderChips(); updateInset();
+  photoQuiet();
+  setPlace(); renderChips(); syncSpotView();
+}
+
+// 장소 화면은 사진 보기가 기본(하시마 전경 — 장소별 사진 아님). 왼쪽 아래 버튼으로 3D 모형 보기와 바꿉니다.
+// 섬 전체(핀 고르기)는 언제나 3D입니다. 3D를 못 띄우는 기기는 사진 보기만 씁니다.
+function syncSpotView() {
+  const inSpot = M.current != null;
+  const photo = inSpot && (M.view === 'photo' || !M.map);
+  $('#map').classList.toggle('photo-view', photo);
+  for (const id of ['#photo', '#guides', '#spot-title', '#photo-credit']) $(id).hidden = !photo;
+  $('#view-bar').hidden = !inSpot;
+  const t = $('#view-toggle');
+  t.hidden = !M.map;
+  t.textContent = photo ? '🧭 3D 모형으로 보기' : '📷 사진으로 보기';
+  updateInset();
+}
+
+function renderSpotTitle(s) {
+  fill($('#st-ja'), `${num(s.id)} `, el('span', { lang: 'ja', text: `${s.ja} · ${s.yomi}` }));
+  $('#st-ko').textContent = s.ko;
+  $('#st-pill').textContent = `이 장소의 쟁점 · ${s.tag}`;
+}
+
+// 사진 보기의 말풍선: 말하는 쪽 표식 위에만 띄우고 황동색 빛 테두리를 줍니다.
+function photoSay(side, text, src) {
+  for (const x of ['kr', 'jp']) {
+    const b = $(`#bubble-${x}`);
+    if (x === side) fill(b, el('span', { class: 'bubble-text', text }), src && el('span', { class: 'bubble-src', text: `— 출처: ${src}` }));
+    b.hidden = x !== side;
+    $(`#guide-${x}`).classList.toggle('speaking', x === side);
+  }
+}
+
+function photoQuiet() {
+  for (const x of ['kr', 'jp']) {
+    $(`#bubble-${x}`).hidden = true;
+    $(`#guide-${x}`).classList.remove('speaking');
+  }
 }
 
 // 넓은 화면은 오른쪽 패널, 좁은 화면은 아래 카드. 가려지는 만큼 3D 화면 중심을 옮깁니다.
@@ -184,9 +225,21 @@ function updateInset() {
   }
   const wrap = $('#map');
   const hud = wrap.querySelector('.hud');
-  const top = hud ? Math.round(hud.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) : 0;
+  const hudB = hud ? Math.round(hud.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) : 0;
+  wrap.style.setProperty('--hud-b', `${hudB}px`);
   wrap.style.setProperty('--inset-r', `${right}px`);
   wrap.style.setProperty('--inset-b', `${bottom}px`);
+  // 휴대폰은 보기 전환 버튼이 위 바 바로 아래에 붙으므로 그만큼 3D 화면 위쪽을 더 비웁니다.
+  const bar = $('#view-bar');
+  const top = hudB + (NARROW.matches && !bar.hidden ? bar.offsetHeight + 8 : 0);
+  // 사진 보기: 남은 높이에 맞춰 장소 제목 → 말풍선 줄 수 → 말풍선 → 표식 순서로 줄입니다(잘리거나 겹치지 않게).
+  const free = wrap.clientHeight - bottom - top;
+  const [full, compact, marks] = NARROW.matches ? [240, 170, 95] : [350, 280, 170];
+  wrap.classList.toggle('tight', !NARROW.matches && free < 470);
+  const guides = $('#guides');
+  guides.classList.toggle('compact', free < full);
+  guides.classList.toggle('tiny', free < compact);
+  guides.classList.toggle('gone', free < marks);
   // 알림(토스트)은 위 바 바로 아래, 패널을 피한 3D 화면 가운데에 뜹니다(다른 안내를 가리지 않게).
   const root = document.documentElement.style;
   if (hud) root.setProperty('--toast-top', `${Math.round(hud.getBoundingClientRect().bottom + 10)}px`);
@@ -195,7 +248,10 @@ function updateInset() {
 }
 new ResizeObserver(updateInset).observe($('#sheet'));
 new ResizeObserver(updateInset).observe($('#map .hud'));
+new ResizeObserver(updateInset).observe($('#view-bar'));
+new ResizeObserver(updateInset).observe($('#map'));
 WIDE.addEventListener('change', updateInset);
+NARROW.addEventListener('change', updateInset);
 
 function setCollapsed(collapsed) {
   $('#sheet').classList.toggle('collapsed', collapsed);
@@ -271,23 +327,42 @@ function leadSrc(d) {
     list.flatMap((c, i) => [i ? ' / ' : null, link(c.url, citeLabel(c))])) : null;
 }
 
+// 해설 카드: 제목 옆 [해설 보기] → 본 뒤에는 작은 테두리 [↻ 다시 보기]. 해설은 3줄만 보이고 '더 보기 ›'로 펼침(출처 줄은 펼쳤을 때만)
+const viewBtn = (btn, side, heard) => {
+  btn.className = heard ? `btn small outline again ${side}` : `btn small listen ${side}`;
+  btn.textContent = heard ? '↻ 다시 보기' : '해설 보기';
+};
+
 function sideBox(s, side) {
   const info = SIDE[side];
+  const d = s[side];
   const heard = Boolean(stateOf(s.id)[side]);
+  const n = d.leadSources?.length ?? 0;
+  const more = el('button', { type: 'button', class: 'more', 'aria-expanded': 'false', text: '더 보기 ›',
+    onclick: () => {
+      const open = lead.classList.toggle('open');
+      more.textContent = open ? '접기 ‹' : '더 보기 ›';
+      more.setAttribute('aria-expanded', String(open));
+    } });
   const lead = el('div', { class: 'lead-wrap', hidden: !heard },
-    el('p', { class: 'lead', text: s[side].lead }), leadSrc(s[side]));
-  const btn = el('button', { type: 'button', class: `btn listen ${side}`, text: heard ? '다시 보기' : '해설 보기',
-    onclick: () => listen(s, side, btn, lead) });
+    el('p', { class: 'lead', text: d.lead }), leadSrc(d),
+    el('p', { class: 'lead-foot' }, el('span', { text: n ? `근거 자료 ${n}개` : '' }), more));
+  const btn = el('button', { type: 'button', onclick: () => listen(s, side, btn, lead) });
+  viewBtn(btn, side, heard);
   return el('section', { class: `box side ${side}${heard ? ' heard' : ''}` },
-    el('h3', {}, el('img', { class: 'flag', src: info.flag, alt: '' }), info.title),
-    btn, lead);
+    el('div', { class: 'side-head' },
+      el('img', { class: 'flag', src: info.flag, alt: '' }),
+      el('h3', { text: info.title }),
+      btn),
+    lead);
 }
 
 async function listen(s, side, btn, lead) {
   lead.hidden = false;
-  btn.textContent = '다시 보기';
+  viewBtn(btn, side, true);
   btn.closest('.side')?.classList.add('heard');
   M.map?.say(side, s[side].lead, orgsOf(s[side].leadSources));
+  photoSay(side, s[side].lead, orgsOf(s[side].leadSources));
   if (stateOf(s.id)[side]) return;
   try { applyResult(s.id, await call('/api/spot/view', { method: 'POST', body: { spot: s.id, side } })); }
   catch (err) { toast(err.message, 'error'); }
@@ -335,7 +410,7 @@ function askBox(s) {
     el('h3', {}, '💬 ② 해설자에게 질문 ', el('small', { text: '선택 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
     el('div', { class: 'seg-group', role: 'group', 'aria-label': '누구에게 물을까요?' }, ...segs),
     el('div', { class: 'samples', 'aria-label': '질문 예시' },
-      ...SAMPLES.map((q) => el('button', { type: 'button', class: 'sample', text: q, onclick: () => ask(s, q, form) }))),
+      ...SAMPLES.map((q, i) => el('button', { type: 'button', class: i === 2 ? 'sample key' : 'sample', text: q, onclick: () => ask(s, q, form) }))),
     form,
     el('ol', { class: 'qa-log', id: 'qa-log', 'aria-live': 'polite' }, ...M.asks[s.id].map(qaItem)),
     el('p', { class: 'hint', text: '해설자는 누가 옳은지 판정하지 않아요. 답이 이상하면 📂 근거 자료에서 직접 확인하세요.' }));
@@ -358,7 +433,10 @@ async function ask(s, text, form) {
     Object.assign(item, { pending: false, answer: r.answer, sources: r.sources, mock: r.mock, kind: r.kind });
     M.asks[s.id].push(item);
     form.querySelector('input').value = '';
-    if (M.current === s.id) M.map?.say(side, bubbleText(r.answer), orgsOf(r.sources));
+    if (M.current === s.id) {
+      M.map?.say(side, bubbleText(r.answer), orgsOf(r.sources));
+      photoSay(side, bubbleText(r.answer), orgsOf(r.sources));
+    }
     const fresh = qaItem(item);
     li.replaceWith(fresh); li = fresh;
     li.scrollIntoView({ block: 'nearest' });
@@ -385,8 +463,7 @@ function noteBox(s) {
     el('p', { class: 'question', text: `💭 ${s.question}` }),
     ta,
     el('div', { class: 'note-actions' },
-      el('button', { type: 'button', class: 'btn ghost small', text: '💾 수첩 저장', onclick: () => saveNote(s) }), saved),
-    completeRow(s));
+      el('button', { type: 'button', class: 'btn ghost small', text: '💾 수첩 저장', onclick: () => saveNote(s) }), saved));
 }
 
 async function saveNote(s) {
@@ -399,6 +476,7 @@ async function saveNote(s) {
   } catch (err) { toast(err.message, 'error'); return false; }
 }
 
+// 패널 맨 아래에 고정: 화면의 주요 버튼은 '조사 완료' 하나(꽉 찬 먹색)
 function completeRow(s) {
   const st = stateOf(s.id);
   const miss = missingOf(st);
@@ -406,7 +484,7 @@ function completeRow(s) {
     st.done
       ? el('p', { class: 'done-msg', text: '✅ 조사 완료! 수첩은 계속 고칠 수 있어요. 🗺️ 섬 전체에서 다음 장소로 가세요.' })
       : [el('p', { class: `miss${miss.length ? '' : ' ok'}`, text: miss.length ? `남은 일: ${miss.join(' · ')}` : '조건을 모두 채웠어요!' }),
-        el('button', { type: 'button', class: 'btn', text: '✅ 조사 완료', onclick: () => complete(s) })]);
+        el('button', { type: 'button', class: 'btn complete-btn', text: '✅ 조사 완료', onclick: () => complete(s) })]);
 }
 
 async function complete(s) {
@@ -483,6 +561,7 @@ function renderSheet(s) {
     askBox(s),
     noteBox(s),
     evidence(s));
+  fill($('#sheet-foot'), completeRow(s));
   $('#sheet').hidden = false;
   body.scrollTop = 0;
   setCollapsed(false);
@@ -490,6 +569,7 @@ function renderSheet(s) {
 
 $('#sheet-toggle').addEventListener('click', () => setCollapsed(!$('#sheet').classList.contains('collapsed')));
 $('#overview-btn').addEventListener('click', closeSpot);
+$('#view-toggle').addEventListener('click', () => { M.view = M.view === 'photo' ? '3d' : 'photo'; syncSpotView(); });
 $('#rot-left').addEventListener('click', () => M.map?.rotate(-1));
 $('#rot-right').addEventListener('click', () => M.map?.rotate(1));
 $('#report-btn').addEventListener('click', () => { location.hash = '#report'; });
