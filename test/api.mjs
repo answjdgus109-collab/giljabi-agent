@@ -105,6 +105,12 @@ async function stage1() {
       const r = await s.post('/api/login/student', { id: bad });
       check(`[1] 모둠 "${bad}" → 400`, r.status === 400, `${r.status}`);
     }
+    // 객체가 원래 가진 이름이 별명(저장소 키)이 되면 상속 속성을 읽어 '이어 하기'가 되고 서버 Object.prototype 이 오염되던 버그
+    for (const bad of ['__proto__', 'toString', 'valueOf', 'VALUEOF']) {
+      const r = await s.post('/api/login/student', { nickname: bad });
+      check(`[1] 별명 "${bad}"(객체 기본 이름) → 400`, r.status === 400 && r.json?.error?.startsWith('이 별명은 쓸 수 없어요.') && !r.json.token, `${r.status} ${JSON.stringify(r.json)}`);
+    }
+    check('[1] 모둠 칸(id)으로 __proto__ → 400', (await s.post('/api/login/student', { id: '__proto__' })).status === 400);
     const one = await s.post('/api/login/student', { nickname: '가' });
     check('[1] 1자 별명 → 짧은 안내', one.json?.error === '별명은 2자 이상으로 써 주세요.', one.json?.error);
     const a = await s.post('/api/login/student', { nickname: '  달빛   탐정 ' });
@@ -150,6 +156,14 @@ async function stage1() {
     check('[1] 교사: 특별보고관 목록은 별명·모둠·예전 번호 그대로, 가나다순(실명 없음)', list.status === 200 && ids.length === 4
       && ['달빛 탐정', 'Moon Fox', 'G3', '2-15'].every((x) => ids.includes(x)) && ids.join() === sorted.join() && Array.isArray(list.json.lan), JSON.stringify(ids));
     check('[1] 교사 토큰으로 학생 API → 401', (await s.get('/api/mission', t.json.token)).status === 401);
+    const protoIds = ['__proto__', 'toString', 'constructor', 'hasOwnProperty'];
+    const protoReport = await Promise.all(protoIds.map((x) => s.get(`/api/teacher/report?id=${encodeURIComponent(x)}`, t.json.token)));
+    const protoReturn = await Promise.all(protoIds.map((x) => s.post('/api/teacher/return', { id: x }, t.json.token)));
+    check('[1] 교사 상세·돌려주기: __proto__·toString 같은 id → 404', [...protoReport, ...protoReturn].every((r) => r.status === 404),
+      [...protoReport, ...protoReturn].map((r) => r.status).join());
+    const view = await s.post('/api/spot/view', { spot: 1, side: 'kr' }, T);
+    check('[1] 거부된 별명 시도 뒤에도 정상 학생 장소 조사 200 · 테스트 쪽 Object.prototype 깨끗',
+      view.status === 200 && view.json?.spot?.kr === true && ({}).lastSeen === undefined, `${view.status} ${view.text?.slice(0, 120)}`);
 
     for (let i = 0; i < 5; i++) await s.post('/api/login/teacher', { password: 'nope' });
     check('[1] 교사 비밀번호 연속 실패 → 429', (await s.post('/api/login/teacher', { password: PASSWORD })).status === 429);

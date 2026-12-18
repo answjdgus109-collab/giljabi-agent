@@ -59,18 +59,21 @@ const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
 const now = () => new Date().toISOString();
 
 // ── 진행 상황 ─────────────────────────────────────────
+// 저장소 키는 별명이라 'toString'·'__proto__' 같은 상속 속성으로 읽히지 않게 자기 키만 봅니다.
+const own = (obj, key) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
 const allProgress = () => store.get('progress.json', {});
-const progressOf = (id) => allProgress()[id];
-const updateProgress = (id, fn) => store.update('progress.json', {}, (all) => { fn(all[id]); });
+const progressOf = (id) => own(allProgress(), id);
+const updateProgress = (id, fn) => store.update('progress.json', {}, (all) => { if (Object.hasOwn(all, id)) fn(all[id]); });
 
 const allReports = () => store.get('reports.json', {});
+const reportOf = (id) => own(allReports(), id);
 const allFeatured = () => store.get('featured.json', []);
 
 function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
     done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [],
-    report: allReports()[p.id]?.status ?? null };
+    report: reportOf(p.id)?.status ?? null };
 }
 
 const addFlags = (id, flags) => (flags.length ? updateProgress(id, (p) => { p.flags.push(...flags); }) : null);
@@ -188,7 +191,7 @@ function getReport(req, res) {
   const p = progressOf(user.id);
   const me = summary(p);
   send(res, 200, { unlocked: me.reportUnlocked, me, form: config.report,
-    report: allReports()[user.id] ?? null, notes: reportNotes(p) });
+    report: reportOf(user.id) ?? null, notes: reportNotes(p) });
 }
 
 async function saveReport(req, res) {
@@ -196,7 +199,7 @@ async function saveReport(req, res) {
   const body = await readJson(req);
   const me = summary(progressOf(user.id));
   if (!me.reportUnlocked) return send(res, 423, { error: `${me.total}곳을 모두 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
-  if (allReports()[user.id]?.status === 'submitted')
+  if (reportOf(user.id)?.status === 'submitted')
     return send(res, 409, { error: '이미 제출한 보고서예요. 고치려면 선생님께 돌려받기를 요청하세요.', me });
 
   const fields = {};
@@ -222,7 +225,7 @@ async function saveReport(req, res) {
   const submit = Boolean(body.submit) && missing.length === 0;
 
   await store.update('reports.json', {}, (all) => {
-    const prev = all[user.id];
+    const prev = own(all, user.id);
     all[user.id] = { id: user.id, fields, status: submit ? 'submitted' : 'draft',
       createdAt: prev?.createdAt ?? now(), updatedAt: now(), submittedAt: submit ? now() : null };
   });
@@ -230,7 +233,7 @@ async function saveReport(req, res) {
   await updateProgress(user.id, (p) => { p.lastSeen = now(); });
   logEvent({ who: user.id, role: 'report', status: submit ? 'submitted' : 'draft', flags });
 
-  const report = allReports()[user.id];
+  const report = reportOf(user.id);
   if (body.submit && missing.length)
     return send(res, 400, { error: `아직 비어 있는 항목이 있어요: ${missing.join(', ')} (임시 저장은 됐어요)`, missing, report });
   send(res, 200, { report, me: summary(progressOf(user.id)) });
@@ -250,7 +253,7 @@ function getFeatured(req, res) {
 }
 
 function teacherRow(p) {
-  const r = allReports()[p.id];
+  const r = reportOf(p.id);
   return { ...summary(p), submittedAt: r?.submittedAt ?? null, featured: allFeatured().some((f) => f.id === p.id) };
 }
 
@@ -261,7 +264,7 @@ function teacherReport(req, res, query) {
   if (!p) throw fail(404, '없는 특별보고관입니다.');
   const events = store.readLines('chats.jsonl', 5000).filter((e) => e.who === id);
   send(res, 200, {
-    student: teacherRow(p), form: config.report, report: allReports()[id] ?? null, notes: reportNotes(p),
+    student: teacherRow(p), form: config.report, report: reportOf(id) ?? null, notes: reportNotes(p),
     asks: events.filter((e) => e.role === 'ask').slice(-60),
     alerts: events.filter((e) => e.blocked || e.flags?.length).slice(-30),
     featured: allFeatured().find((f) => f.id === id) ?? null,
@@ -277,12 +280,12 @@ async function teacherFeature(req, res, action) {
     logEvent({ who: 'teacher', role: 'unfeature', target: id });
     return send(res, 200, { ok: true });
   }
-  const report = allReports()[id];
+  const report = reportOf(id);
   if (!report) throw fail(404, '보고서가 없습니다.');
   if (action === 'return') {
     await store.update('reports.json', {}, (all) => { all[id].status = 'draft'; all[id].submittedAt = null; });
     logEvent({ who: 'teacher', role: 'return', target: id });
-    return send(res, 200, { report: allReports()[id] });
+    return send(res, 200, { report: reportOf(id) });
   }
   if (report.status !== 'submitted') return send(res, 409, { error: '제출된 보고서만 우수 보고서로 공유할 수 있어요.' });
   const comment = cleanText(body.comment, 300);
@@ -321,10 +324,10 @@ async function loginStudent(req, res) {
   let id = parsed.id;
   let resumed = false;
   await store.update('progress.json', {}, (all) => {
-    const key = all[id] ? id : Object.keys(all).find((k) => k.toLowerCase() === id.toLowerCase());
+    const key = Object.hasOwn(all, id) ? id : Object.keys(all).find((k) => k.toLowerCase() === id.toLowerCase());
     resumed = Boolean(key);
     id = key ?? id;
-    all[id] ??= { id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
+    if (!resumed) all[id] = { id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
     all[id].lastSeen = now();
   });
   send(res, 200, { token: auth.issue({ role: 'student', id }), id, kind: progressOf(id).kind, resumed });
