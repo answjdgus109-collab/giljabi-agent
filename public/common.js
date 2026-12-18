@@ -1,0 +1,52 @@
+// 학생·교사 화면 공통 도우미
+const KEY = { token: 'hashima.token', id: 'hashima.id', teacher: 'hashima.teacher' };
+
+export const session = {
+  get token() { return sessionStorage.getItem(KEY.token); },
+  get id() { return sessionStorage.getItem(KEY.id); },
+  get teacher() { return sessionStorage.getItem(KEY.teacher); },
+  setStudent(token, id) { sessionStorage.setItem(KEY.token, token); sessionStorage.setItem(KEY.id, id); },
+  setTeacher(token) { sessionStorage.setItem(KEY.teacher, token); },
+  clear() { Object.values(KEY).forEach((k) => sessionStorage.removeItem(k)); },
+};
+
+export async function api(path, { method = 'GET', body, token } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch { /* 본문 없음 */ }
+  if (!res.ok) throw Object.assign(new Error(data.error || `요청 실패 (${res.status})`), { status: res.status, data });
+  return data;
+}
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+
+export function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (k === 'text') node.textContent = v;
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) node.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return node;
+}
+
+export function toast(message, kind = '') {
+  let box = document.getElementById('toast');
+  if (!box) {
+    box = el('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
+    document.body.append(box);
+  }
+  box.textContent = message;
+  box.className = `show ${kind}`;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { box.className = ''; }, 3200);
+}
+
+export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '-');

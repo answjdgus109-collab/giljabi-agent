@@ -1,71 +1,33 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>길잡이 · 교사 대시보드</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="teacher.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>교사 — UN 인권조사단 하시마 현장 조사</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <section id="login" class="join">
-    <div class="join-card">
-      <div class="brand">🧭 <span>길잡이</span> <small>교사용</small></div>
-      <h1>교사 대시보드</h1>
-      <label>교사 PIN
-        <input id="pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off" />
-      </label>
-      <button id="login-btn" class="primary">들어가기</button>
-      <p class="muted small">PIN은 <code>.env</code>의 <code>TEACHER_PIN</code>으로 바꿀 수 있어요.</p>
-    </div>
-  </section>
+  <header class="topbar">
+    <span class="brand"><img src="favicon.svg" alt="">UN 인권조사단 · 교사 화면</span>
+    <span class="spacer"></span>
+    <span class="who" id="summary"></span>
+    <button class="btn ghost small" id="logout" type="button">나가기</button>
+  </header>
 
-  <section id="dash" class="dash hidden">
-    <header class="top">
-      <div class="brand">🧭 <span>길잡이</span> <small>교사 대시보드</small></div>
-      <div class="lesson"><strong id="lesson-title"></strong><span id="llm" class="muted"></span></div>
-      <a id="export" class="ghost-link" href="#">⬇️ 기록 CSV 내보내기</a>
-    </header>
-
-    <div class="t-grid">
-      <section class="panel">
-        <h2>① AI 개입 시점 열기</h2>
-        <p class="muted small">지금 단계의 AI 기능만 학생에게 열립니다. (전체 열기 = 시연·자유 탐구용)</p>
-        <div id="stage-btns" class="stage-btns"></div>
-      </section>
-
-      <section class="panel">
-        <h2>② 학생 접속 안내</h2>
-        <div id="join-info" class="join-info"></div>
-      </section>
-
-      <section class="panel wide">
-        <h2>③ 모둠별 탐구 현황 <small class="muted">— 지원 단계 분포 = 과정 평가 근거 (상: 스스로 · 중: 단서 · 하: 선택지)</small></h2>
-        <table class="stats">
-          <thead><tr><th>모둠</th><th>학생 발화</th><th>AI 응답</th><th>🤔 스스로</th><th>💡 단서</th><th>☑️ 선택지</th><th>자립도</th><th title="학생이 AI 응답에 누른 판단">AI 판단 👍/✋/🤔</th><th id="note-th">노트</th><th>⚠️ 표시</th></tr></thead>
-          <tbody id="stats"></tbody>
-        </table>
-      </section>
-
-      <section class="panel">
-        <h2>④ 확인 필요 <small class="muted">(신고·차단·의심 응답 · 🔴 = 혐오·역사 부정·민감 정보·신고 → 즉시 확인)</small></h2>
-        <ul id="flags" class="flags"></ul>
-      </section>
-
-      <section class="panel">
-        <h2>⑤ 실시간 대화 기록
-          <select id="filter"><option value="">전체 모둠</option></select>
-        </h2>
-        <ul id="logs" class="logs"></ul>
-      </section>
-
-      <section class="panel wide">
-        <h2>⑥ 모둠별 탐구 노트 (평가 근거) <small class="muted">— 학생이 직접 쓴 칸별 기록 · 작성자 · 시각 (⑤의 모둠 선택이 함께 적용)</small></h2>
-        <div id="notebooks" class="notebooks"></div>
-      </section>
-    </div>
-  </section>
+  <main class="teacher-main">
+    <section class="card">
+      <h2>📡 학생 접속 주소</h2>
+      <p id="lan" class="hint"></p>
+    </section>
+    <section class="card">
+      <h2>🕵️ 조사관 진행 상황</h2>
+      <table class="list">
+        <thead><tr id="head"><th>조사관</th><th>조사 시작</th><th>마지막 접속</th><th>진행</th><th>경고</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
 
   <script type="module" src="teacher.js"></script>
 </body>

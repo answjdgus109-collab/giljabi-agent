@@ -1,43 +1,33 @@
 import http from 'node:http';
 import os from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { appendFileSync, mkdirSync } from 'node:fs';
-import { extname, join, normalize, dirname } from 'node:path';
+import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
-import lesson from './config/lesson.js';
-import { buildSystemPrompt } from './lib/prompt.js';
-import { checkInput, checkOutput, maskPII, alertTypes } from './lib/safety.js';
-import { chat, llmInfo } from './lib/llm.js';
+import config from './config/mission.js';
+import { createStore } from './lib/store.js';
+import { createAuth } from './lib/auth.js';
+import { checkInput, maskPII, alertTypes } from './lib/safety.js';
+import { llmInfo } from './lib/llm.js';
 
 try { process.loadEnvFile(); } catch { /* .env 없으면 데모 모드 */ }
+if (!process.env.LLM_API_KEY && process.env.GEMINI_API_KEY) process.env.LLM_API_KEY = process.env.GEMINI_API_KEY;
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
-const DATA = join(ROOT, 'data');
-const LOG_FILE = join(DATA, 'logs.jsonl');
 const PORT = Number(process.env.PORT) || 3000;
-const TEACHER_PIN = process.env.TEACHER_PIN || '1234';
-const MAX_HISTORY = 12;
+// 교사 비밀번호는 코드에 기본값을 두지 않습니다. (TEACHER_PIN 은 이전 버전 .env 호환용)
+const TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || process.env.TEACHER_PIN || '';
 
-mkdirSync(DATA, { recursive: true });
-
-const state = { activeStage: 'all', logs: [], notebooks: {} };
-const JUDGMENTS = { agree: '👍 동의', disagree: '✋ 반박', unsure: '🤔 모르겠음' };
+const store = createStore(process.env.DATA_DIR || join(ROOT, 'data'));
+const auth = createAuth({ secret: store.secret(), ids: config.ids, teacherPassword: TEACHER_PASSWORD });
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
 };
-
-function record(entry) {
-  const item = { id: randomUUID(), time: new Date().toISOString(), flags: [], ...entry };
-  state.logs.push(item);
-  appendFileSync(LOG_FILE, JSON.stringify(item) + '\n');
-  return item;
-}
 
 function send(res, status, body, headers = {}) {
   const isText = typeof body === 'string';
@@ -61,134 +51,73 @@ async function readJson(req) {
   catch { throw Object.assign(new Error('invalid json'), { status: 400 }); }
 }
 
-const isTeacher = (req) => req.headers['x-teacher-pin'] === TEACHER_PIN;
-const agentById = (id) => lesson.agents.find((a) => a.id === id);
-const stageOpen = (agent) => state.activeStage === 'all' || state.activeStage === agent.stage;
+const fail = (status, message) => Object.assign(new Error(message), { status });
 const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
-const groupOf = (v) => Math.max(1, Math.min(lesson.groups, Number(v) || 1));
-const notebookOf = (group) => (state.notebooks[group] ??= {});
+const now = () => new Date().toISOString();
 
-const REDACTED = '[민감 개인정보 — 원문은 저장하지 않았어요. 학생과 직접 이야기해 주세요]';
+// ── 진행 상황 ─────────────────────────────────────────
+const allProgress = () => store.get('progress.json', {});
+const progressOf = (id) => allProgress()[id];
+const updateProgress = (id, fn) => store.update('progress.json', {}, (all) => { fn(all[id]); });
 
-// 학생 화면에는 시스템 프롬프트·데모 응답·안전 규칙(정규식)을 보내지 않습니다.
-function publicConfig() {
-  const agents = lesson.agents.map(({ prompt, demo, ...rest }) => rest);
-  const { safety, ...lessonInfo } = lesson.lesson;
-  return { team: lesson.team, lesson: lessonInfo, stages: lesson.stages, agents,
-    notebook: lesson.notebook || [], resources: lesson.resources || [],
-    hintLevels: lesson.hintLevels, groups: lesson.groups, alertFlags: alertTypes(lesson), llm: llmInfo() };
+function summary(p) {
+  return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
+    flags: p.flags ?? [] };
 }
 
-function stats() {
-  const byGroup = {};
-  const row = (group) => (byGroup[group] ??= { group, student: 0, ai: 0, levels: { 1: 0, 2: 0, 3: 0 }, flags: 0,
-    judge: { agree: 0, disagree: 0, unsure: 0 }, notes: 0 });
-  for (const log of state.logs) {
-    if (log.role === 'note') { row(log.group).flags += log.flags.length; continue; }
-    const g = row(log.group);
-    if (log.role === 'student') { g.student++; if (log.hintLevel) g.levels[log.hintLevel]++; }
-    if (log.role === 'ai') { g.ai++; if (log.judgment) g.judge[log.judgment]++; }
-    g.flags += log.flags.length;
+function logEvent(entry) {
+  store.append('chats.jsonl', { id: randomUUID(), time: now(), flags: [], ...entry });
+}
+
+// ── 입장 ─────────────────────────────────────────────
+function requireRole(req, role) {
+  const user = auth.fromRequest(req);
+  if (!user || user.role !== role) throw fail(401, role === 'teacher' ? '교사 로그인이 필요합니다.' : '조사관 번호로 다시 입장해 주세요.');
+  if (role === 'student' && !progressOf(user.id)) throw fail(401, '조사관 번호로 다시 입장해 주세요.');
+  return user;
+}
+
+async function loginStudent(req, res) {
+  const body = await readJson(req);
+  const parsed = auth.parseStudentId(body.id);
+  if (!parsed) return send(res, 400, { error: '조사관 번호는 반-번호(예: 2-15) 또는 모둠(예: G3)만 쓸 수 있어요. 이름은 입력하지 않아요.' });
+  const resumed = Boolean(progressOf(parsed.id));
+  await store.update('progress.json', {}, (all) => {
+    all[parsed.id] ??= { id: parsed.id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
+    all[parsed.id].lastSeen = now();
+  });
+  send(res, 200, { token: auth.issue({ role: 'student', id: parsed.id }), id: parsed.id, kind: parsed.kind, resumed });
+}
+
+async function loginTeacher(req, res) {
+  const body = await readJson(req);
+  if (!auth.teacherEnabled)
+    return send(res, 503, { error: '서버 .env 에 TEACHER_PASSWORD 가 없어 교사 로그인이 꺼져 있어요. .env.example 을 참고해 설정한 뒤 서버를 다시 켜 주세요.' });
+  const ip = req.socket.remoteAddress;
+  if (auth.tooManyFailures(ip)) return send(res, 429, { error: '비밀번호를 여러 번 틀렸어요. 1분 뒤 다시 시도해 주세요.' });
+  if (!auth.checkPassword(String(body.password ?? ''))) {
+    auth.recordFailure(ip);
+    return send(res, 401, { error: '비밀번호가 올바르지 않습니다.' });
   }
-  for (const [group, note] of Object.entries(state.notebooks))
-    row(Number(group)).notes = Object.values(note).filter((n) => n.text).length;
-  return Object.values(byGroup).sort((a, b) => a.group - b.group);
+  send(res, 200, { token: auth.issue({ role: 'teacher', id: 'teacher' }) });
 }
 
-async function handleChat(req, res) {
-  const body = await readJson(req);
-  const agent = agentById(body.agentId);
-  if (!agent) return send(res, 400, { error: '알 수 없는 기능입니다.' });
-  if (!stageOpen(agent)) return send(res, 403, { error: '선생님이 아직 이 단계를 열지 않았어요.' });
-
-  const group = groupOf(body.group);
-  const notebook = notebookOf(group);
-  if (agent.requireNote && !notebook[agent.requireNote]?.text) {
-    const field = lesson.notebook.find((f) => f.id === agent.requireNote);
-    return send(res, 409, { error: `먼저 탐구 노트 「${field?.label ?? agent.requireNote}」에 우리 모둠 생각을 적고 저장해 주세요.` });
-  }
-  const nickname = cleanText(body.nickname, 12);
-  const hintLevel = [1, 2, 3].includes(Number(body.hintLevel)) ? Number(body.hintLevel) : 1;
-  const history = (Array.isArray(body.messages) ? body.messages : [])
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
-    .slice(-MAX_HISTORY)
-    .map((m) => ({ role: m.role, content: cleanText(m.content, 1000) }));
-  const last = history.at(-1);
-  if (!last || last.role !== 'user' || !last.content) return send(res, 400, { error: '메시지를 입력해 주세요.' });
-
-  const base = { group, nickname, agentId: agent.id, hintLevel };
-  const input = checkInput(last.content, lesson);
-  record({ ...base, role: 'student', text: input.redact ? REDACTED : maskPII(last.content), flags: input.flags });
-  if (input.blocked) return send(res, 200, { blocked: true, reply: input.message, flags: input.flags });
-
-  const system = buildSystemPrompt(lesson, agent, hintLevel, Object.fromEntries(
-    Object.entries(notebook).map(([k, v]) => [k, { text: v.text }])));
-  const result = await chat(system, history, { agent, hintLevel, answerRequest: input.flags.includes('정답 요청'), flags: input.flags });
-  const output = checkOutput(result.text, lesson);
-  const flags = [...output.flags];
-  if (result.error) flags.push('AI 연결 오류');
-  // 차단된 응답은 학생에게 안전 문구로 바꿔 보여 주고, 교사 기록에는 원문을 남겨 검토하게 합니다.
-  const reply = output.replace ?? result.text;
-  const saved = record({ ...base, role: 'ai', text: result.text, flags, mock: Boolean(result.mock), error: result.error,
-    ...(output.replace ? { shown: reply } : {}) });
-  if (result.error) console.warn('[LLM]', result.error);
-  send(res, 200, { reply, id: saved.id, mock: Boolean(result.mock), flags: input.flags, hidden: Boolean(output.replace) });
+// 학생 화면용 임무 정보(안전 규칙 정규식·AI 원칙은 보내지 않음)
+function publicMission() {
+  const { safety, principles, ...rest } = config;
+  return { ...rest, alertFlags: alertTypes(config), llm: llmInfo() };
 }
 
-async function handleReport(req, res) {
-  const body = await readJson(req);
-  const group = Number(body.group) || 0;
-  const target = state.logs.find((l) => l.id === body.messageId);
-  if (target && !target.flags.includes('학생 신고')) target.flags.push('학생 신고');
-  record({ group, nickname: cleanText(body.nickname, 12), agentId: cleanText(body.agentId, 20), role: 'report',
-    text: `신고: ${cleanText(body.reason, 200) || '부적절한 응답'} ▸ "${cleanText(target?.text ?? body.text, 300)}"`,
-    flags: ['학생 신고'] });
-  send(res, 200, { ok: true });
-}
-
-async function handleNotebook(req, res) {
-  const body = await readJson(req);
-  const field = (lesson.notebook || []).find((f) => f.id === body.field);
-  if (!field) return send(res, 400, { error: '알 수 없는 노트 칸입니다.' });
-  const group = groupOf(body.group);
-  const nickname = cleanText(body.nickname, 12);
-  const text = cleanText(body.text, 600);
-  const input = checkInput(text, lesson);
-  if (input.blocked) {
-    // 혐오·민감 정보처럼 교사 알림이 필요한 차단은 기록에 남깁니다(노트에는 저장하지 않음).
-    if (input.alert) record({ group, nickname, agentId: field.id, role: 'note',
-      text: `${field.label} (저장 차단)\n${input.redact ? REDACTED : maskPII(text)}`, flags: input.flags });
-    return send(res, 422, { error: input.message, flags: input.flags });
-  }
-  const note = { text, by: nickname, time: new Date().toISOString() };
-  notebookOf(group)[field.id] = note;
-  record({ group, nickname, agentId: field.id, role: 'note', text: `${field.label}\n${text}`, flags: input.flags.filter((f) => f !== '정답 요청') });
-  send(res, 200, { ok: true, note, flags: input.flags });
-}
-
-async function handleJudge(req, res) {
-  const body = await readJson(req);
-  if (!JUDGMENTS[body.judgment]) return send(res, 400, { error: '알 수 없는 판단입니다.' });
-  const target = state.logs.find((l) => l.id === body.messageId && l.role === 'ai');
-  if (!target) return send(res, 404, { error: '응답을 찾을 수 없어요.' });
-  target.judgment = body.judgment;
-  send(res, 200, { ok: true });
-}
-
-function toCsv(rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['시간', '모둠', '닉네임', '기능', '역할', '지원단계', '내용', '학생 판단', '표시'];
-  const lines = rows.map((r) => [r.time, r.group, r.nickname, agentById(r.agentId)?.name ?? r.agentId,
-    r.role, r.hintLevel ?? '', r.text, JUDGMENTS[r.judgment] ?? '', r.flags.join('|')].map(esc).join(','));
-  return '\uFEFF' + [head.map(esc).join(','), ...lines].join('\r\n');
-}
-
+// ── 정적 파일 ───────────────────────────────────────────
 async function serveStatic(req, res, pathname) {
   const file = normalize(join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
-  if (!file.startsWith(PUBLIC)) return send(res, 403, 'forbidden');
+  if (file !== PUBLIC && !file.startsWith(PUBLIC + sep)) return send(res, 403, 'forbidden');
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file)] || 'application/octet-stream',
+      'Cache-Control': file.includes(`${sep}vendor${sep}`) ? 'public, max-age=86400' : 'no-cache',
+    });
     res.end(data);
   } catch {
     send(res, 404, 'not found');
@@ -196,38 +125,41 @@ async function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+  const { pathname } = new URL(req.url, 'http://localhost');
+  const route = `${req.method} ${pathname}`;
   try {
-    if (req.method === 'GET' && pathname === '/api/config') return send(res, 200, publicConfig());
-    if (req.method === 'GET' && pathname === '/api/state') {
-      const group = searchParams.get('group');
-      return send(res, 200, { activeStage: state.activeStage, notebook: group ? notebookOf(groupOf(group)) : undefined });
-    }
-    if (req.method === 'POST' && pathname === '/api/chat') return await handleChat(req, res);
-    if (req.method === 'POST' && pathname === '/api/report') return await handleReport(req, res);
-    if (req.method === 'POST' && pathname === '/api/notebook') return await handleNotebook(req, res);
-    if (req.method === 'POST' && pathname === '/api/judge') return await handleJudge(req, res);
-
-    if (pathname.startsWith('/api/teacher/')) {
-      if (!isTeacher(req)) return send(res, 401, { error: 'PIN이 올바르지 않습니다.' });
-      if (req.method === 'GET' && pathname === '/api/teacher/data')
-        return send(res, 200, { activeStage: state.activeStage, stats: stats(), logs: state.logs.slice(-300),
-          notebooks: state.notebooks, llm: llmInfo(), lan: lanUrls() });
-      if (req.method === 'POST' && pathname === '/api/teacher/stage') {
-        const { stage } = await readJson(req);
-        if (stage !== 'all' && !lesson.stages.some((s) => s.id === stage)) return send(res, 400, { error: 'bad stage' });
-        state.activeStage = stage;
-        return send(res, 200, { activeStage: stage });
+    switch (route) {
+      case 'GET /api/info':
+        return send(res, 200, { title: config.mission.title, subtitle: config.mission.subtitle,
+          teacherLogin: auth.teacherEnabled, ids: config.ids, llm: llmInfo() });
+      case 'POST /api/login/student': return await loginStudent(req, res);
+      case 'POST /api/login/teacher': return await loginTeacher(req, res);
+      case 'GET /api/mission': {
+        const user = requireRole(req, 'student');
+        return send(res, 200, { ...publicMission(), me: summary(progressOf(user.id)) });
       }
-      if (req.method === 'GET' && pathname === '/api/teacher/export')
-        return send(res, 200, toCsv(state.logs), {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': 'attachment; filename="giljabi-logs.csv"',
-        });
-      return send(res, 404, { error: 'not found' });
+      case 'GET /api/me': {
+        const user = requireRole(req, 'student');
+        await updateProgress(user.id, (p) => { p.lastSeen = now(); });
+        return send(res, 200, summary(progressOf(user.id)));
+      }
+      case 'POST /api/start': {
+        const user = requireRole(req, 'student');
+        await updateProgress(user.id, (p) => { p.startedAt ??= now(); p.lastSeen = now(); });
+        return send(res, 200, summary(progressOf(user.id)));
+      }
+      case 'GET /api/teacher/students': {
+        requireRole(req, 'teacher');
+        const list = Object.values(allProgress()).map(summary).sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
+        return send(res, 200, { students: list, alertFlags: alertTypes(config), llm: llmInfo(), lan: lanUrls() });
+      }
     }
-
-    if (req.method === 'GET') return await serveStatic(req, res, decodeURIComponent(pathname));
+    if (pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+    if (req.method === 'GET') {
+      let path;
+      try { path = decodeURIComponent(pathname); } catch { return send(res, 400, 'bad request'); }
+      return await serveStatic(req, res, path);
+    }
     send(res, 405, 'method not allowed');
   } catch (err) {
     send(res, err.status || 500, { error: err.status ? err.message : '서버 오류가 발생했습니다.' });
@@ -243,9 +175,10 @@ function lanUrls() {
 
 server.listen(PORT, '0.0.0.0', () => {
   const info = llmInfo();
-  console.log(`\n🧭 길잡이 AI 에이전트 실행 중`);
-  console.log(`   학생: http://localhost:${PORT}`);
-  console.log(`   교사: http://localhost:${PORT}/teacher.html  (PIN: ${process.env.TEACHER_PIN ? '설정됨' : '1234 — .env에서 바꾸세요'})`);
-  for (const url of lanUrls()) console.log(`   같은 Wi-Fi 기기: ${url}`);
-  console.log(`   AI 모드: ${info.mode === 'live' ? `실제 AI (${info.model})` : '데모 모드 (.env에 LLM_API_KEY 없음)'}\n`);
+  console.log(`\n🇺🇳 ${config.mission.title} — 서버 실행 중`);
+  console.log(`   이 컴퓨터: http://localhost:${PORT}`);
+  for (const url of lanUrls()) console.log(`   같은 Wi-Fi 학생 기기: ${url}`);
+  console.log(`   교사 화면: 첫 화면에서 [교사] 선택`);
+  if (!auth.teacherEnabled) console.warn('   ⚠️  .env 에 TEACHER_PASSWORD 가 없어 교사 로그인이 꺼져 있습니다. (.env.example 참고)');
+  console.log(`   AI 모드: ${info.mode === 'live' ? `실제 AI (${info.model})` : '데모 모드 (.env 에 LLM_API_KEY 없음)'}\n`);
 });

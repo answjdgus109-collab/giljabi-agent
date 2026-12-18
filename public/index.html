@@ -1,93 +1,58 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>길잡이 AI 탐구 도우미</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>UN 인권조사단 — 하시마(端島) 현장 조사</title>
+  <meta name="theme-color" content="#14243a">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <!-- 입장 화면 -->
-  <section id="join" class="join">
-    <div class="join-card">
-      <div class="brand">🧭 <span>길잡이</span> <small>道しるべ</small></div>
-      <h1 id="join-title">AI 탐구 도우미</h1>
-      <p id="join-topic" class="muted"></p>
-      <label>모둠 번호
-        <select id="group"></select>
-      </label>
-      <label>닉네임 <small class="muted">(실명 ✕ · 예: 파란고래)</small>
-        <input id="nickname" maxlength="12" placeholder="닉네임" autocomplete="off" />
-      </label>
-      <button id="join-btn" class="primary">입장하기</button>
-      <ul class="rules">
-        <li>🔒 이름·전화번호·주소 같은 개인정보는 쓰지 않아요.</li>
-        <li>💬 가족·국적 같은 개인적인 이야기는 AI 대신 선생님께 직접 말해요.</li>
-        <li>🙋 AI는 정답을 알려 주지 않아요. 생각은 여러분이 해요.</li>
-        <li>🔎 AI도 치우치거나 틀릴 수 있어요. 자료 카드로 근거를 확인해요.</li>
-        <li>🤝 사람이나 나라가 아니라 주장과 행동을 비판해요.</li>
-        <li>✍️ AI에게 묻기 전에 탐구 노트에 우리 생각을 먼저 적어요.</li>
-        <li>🚩 이상한 답을 하면 신고 버튼을 눌러 선생님께 알려요.</li>
-      </ul>
-    </div>
-  </section>
+<body class="cover-page">
+  <img class="cover-img" src="cover.svg" alt="">
 
-  <!-- 메인 화면 -->
-  <section id="main" class="main hidden">
-    <header class="top">
-      <div class="brand">🧭 <span>길잡이</span></div>
-      <div class="lesson">
-        <strong id="lesson-title"></strong>
-        <span id="lesson-meta" class="muted"></span>
-      </div>
-      <div class="me">
-        <span id="mode-badge" class="badge"></span>
-        <span id="me-label"></span>
-      </div>
+  <main class="cover-main">
+    <header class="cover-title">
+      <span class="un-badge"><span class="un-mark">UN</span>UN 파견 · 인권조사단</span>
+      <h1>UN 인권조사단 — 하시마(端島) 현장 조사</h1>
+      <p class="sub">軍艦島 · Hashima Island</p>
     </header>
 
-    <nav id="flow" class="flow" aria-label="수업 흐름"></nav>
+    <section class="login-panel glass" aria-label="입장">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-student" aria-selected="true">🎓 학생(조사관)</button>
+        <button type="button" role="tab" id="tab-teacher" aria-selected="false">👩‍🏫 교사</button>
+      </div>
 
-    <div class="layout">
-      <aside id="agents" class="agents" aria-label="AI 기능"></aside>
-
-      <section class="chat">
-        <div id="agent-head" class="agent-head"></div>
-        <div id="messages" class="messages" aria-live="polite"></div>
-        <div id="locked" class="locked hidden">🔒 선생님이 이 단계를 열면 사용할 수 있어요.</div>
-        <div id="need-note" class="locked note-gate hidden"></div>
-
-        <form id="composer" class="composer">
-          <fieldset id="levels" class="levels">
-            <legend>도움 받을 방법을 직접 골라요</legend>
-          </fieldset>
-          <div class="input-row">
-            <button type="button" id="mic" class="icon-btn" title="말로 입력">🎤</button>
-            <textarea id="input" rows="2" placeholder="내 생각을 적어 보세요 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
-            <button id="send" class="primary">보내기</button>
-          </div>
-        </form>
-        <div class="chat-tools">
-          <label class="toggle"><input type="checkbox" id="auto-voice" checked /> 🔊 일본어 응답 자동 읽기</label>
-          <button id="save-log" class="ghost">📄 내 대화 기록 저장 (패들렛 업로드용)</button>
+      <form id="student-form" autocomplete="off">
+        <div class="seg" role="radiogroup" aria-label="입장 방식">
+          <label><input type="radio" name="mode" value="class" checked> 반·번호</label>
+          <label><input type="radio" name="mode" value="group"> 모둠</label>
         </div>
-      </section>
+        <div class="field-row" id="by-class">
+          <label>반 <select id="cls" aria-label="반"></select></label>
+          <label>번호 <input id="num" type="number" inputmode="numeric" min="1" max="50" placeholder="15" aria-label="번호"></label>
+        </div>
+        <div class="field-row" id="by-group" hidden>
+          <label>모둠 <select id="grp" aria-label="모둠"></select></label>
+        </div>
+        <p class="hint">※ 이름은 입력하지 않습니다. 같은 번호로 다시 들어오면 조사를 이어 갑니다.</p>
+        <button class="btn" type="submit">조사관으로 입장</button>
+      </form>
 
-      <aside class="side" aria-label="탐구 노트와 자료">
-        <section class="side-card">
-          <h3>📓 우리 모둠 탐구 노트 <small class="muted">— AI가 아니라 우리가 써요</small></h3>
-          <div id="notebook" class="notebook"></div>
-        </section>
-        <section class="side-card">
-          <h3>📚 자료 카드 <small class="muted">— 선생님이 확인한 한·일 사료</small></h3>
-          <div id="resources" class="resources"></div>
-        </section>
-      </aside>
-    </div>
-  </section>
+      <form id="teacher-form" hidden>
+        <label class="hint" for="pw">교사 비밀번호 (서버 .env 의 TEACHER_PASSWORD)</label>
+        <input id="pw" type="password" autocomplete="current-password" required>
+        <button class="btn" type="submit">교사로 입장</button>
+        <p class="hint" id="teacher-off" hidden>⚠️ 서버에 교사 비밀번호가 설정되지 않아 교사 입장이 꺼져 있어요. <code>.env</code> 에 <code>TEACHER_PASSWORD</code> 를 넣고 서버를 다시 켜 주세요.</p>
+      </form>
 
-  <div id="toast" class="toast hidden"></div>
-  <script type="module" src="app.js"></script>
+      <p class="msg" id="msg" role="alert"></p>
+    </section>
+
+    <p class="cover-foot">수업용 역할극 · 팀 길잡이 · 그림은 직접 그린 실루엣입니다</p>
+  </main>
+
+  <script type="module" src="login.js"></script>
 </body>
 </html>

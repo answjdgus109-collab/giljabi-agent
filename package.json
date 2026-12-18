@@ -1,12 +1,13 @@
 {
   "name": "giljabi-agent",
   "version": "1.0.0",
-  "description": "길잡이 AI 탐구 도우미 — 학생 주도 탐구를 돕는(정답은 주지 않는) 수업용 AI 에이전트",
+  "description": "UN 인권조사단 — 하시마(군함도) 현장 조사: 한·일 공식 입장 해설을 듣고 학생이 직접 조사 보고서를 쓰는 수업용 웹앱 (팀 길잡이)",
   "type": "module",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node test/api.mjs"
   },
   "engines": {
     "node": ">=20.12"

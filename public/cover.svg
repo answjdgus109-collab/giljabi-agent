@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="바다 위 군함도(하시마) 실루엣">
+  <!-- 직접 그린 군함도 실루엣(사진·투어사 이미지 사용 안 함). 섬은 움직이지 않고, 해무와 물결만 천천히 움직입니다. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#aebac4"/>
+      <stop offset="0.55" stop-color="#d3d9dd"/>
+      <stop offset="1" stop-color="#e6e8e7"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a5068"/>
+      <stop offset="0.25" stop-color="#22374f"/>
+      <stop offset="1" stop-color="#0e1b2c"/>
+    </linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a9096"/>
+      <stop offset="1" stop-color="#565b61"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5f675f"/>
+      <stop offset="1" stop-color="#4a514b"/>
+    </linearGradient>
+    <pattern id="win" width="14" height="15" patternUnits="userSpaceOnUse">
+      <rect x="4" y="4" width="6" height="6" fill="#2c3238" opacity="0.6"/>
+    </pattern>
+    <filter id="soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="blur4"><feGaussianBlur stdDeviation="4"/></filter>
+
+    <!-- 건물 상자: 색은 <use> 에서 정합니다 -->
+    <g id="blk">
+      <rect x="300" y="494" width="40" height="34"/><rect x="374" y="466" width="52" height="62"/>
+      <rect x="428" y="484" width="26" height="44"/><rect x="456" y="440" width="60" height="88"/>
+      <rect x="518" y="458" width="34" height="70"/>
+      <rect x="604" y="432" width="36" height="96"/><rect x="646" y="410" width="50" height="118"/>
+      <rect x="700" y="378" width="62" height="150"/><rect x="768" y="400" width="40" height="128"/>
+      <rect x="812" y="424" width="46" height="104"/><rect x="862" y="450" width="38" height="78"/>
+      <rect x="904" y="416" width="56" height="112"/><rect x="962" y="388" width="40" height="140"/>
+      <rect x="1004" y="372" width="70" height="156"/><rect x="1124" y="378" width="64" height="150"/>
+      <rect x="1190" y="408" width="48" height="120"/><rect x="1292" y="470" width="28" height="58"/>
+    </g>
+    <g id="blk-rust">
+      <rect x="342" y="478" width="30" height="50"/><rect x="560" y="468" width="40" height="60"/>
+      <rect x="1078" y="396" width="44" height="132"/><rect x="1240" y="432" width="50" height="96"/>
+    </g>
+  </defs>
+
+  <style>
+    .mist { animation: drift 70s ease-in-out infinite alternate; }
+    .mist.m2 { animation-duration: 95s; animation-direction: alternate-reverse; }
+    .wave { animation: shimmer 9s ease-in-out infinite; }
+    .wave.w2 { animation-delay: -3s; } .wave.w3 { animation-delay: -6s; }
+    @keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+    @keyframes shimmer { 0%, 100% { opacity: .10; transform: translateX(0); } 50% { opacity: .22; transform: translateX(14px); } }
+    @media (prefers-reduced-motion: reduce) { .mist, .wave { animation: none; } }
+  </style>
+
+  <rect width="1600" height="560" fill="url(#sky)"/>
+  <!-- 먼 수평선의 해무 -->
+  <ellipse class="mist" cx="800" cy="545" rx="900" ry="50" fill="#f2f3f1" opacity="0.55" filter="url(#soft)"/>
+  <rect y="556" width="1600" height="344" fill="url(#sea)"/>
+  <rect y="556" width="1600" height="3" fill="#c9d1d6" opacity="0.35"/>
+
+  <!-- 섬: 언덕 → 건물 → 방파제 -->
+  <path d="M540 528 C600 520 640 440 700 412 C740 396 800 396 840 428 C880 458 905 508 935 528 Z" fill="url(#hill)"/>
+  <rect x="782" y="350" width="7" height="50" fill="#b9bcbd"/>
+  <rect x="778" y="344" width="15" height="9" fill="#8e9295"/>
+  <use href="#blk" fill="#7b8086"/>
+  <use href="#blk" fill="url(#win)"/>
+  <use href="#blk-rust" fill="#6f4a37"/>
+  <use href="#blk-rust" fill="url(#win)"/>
+  <!-- 녹슨 갱도 시설(竪坑) 골조 -->
+  <g stroke="#6f4a37" stroke-width="4" fill="none">
+    <path d="M478 440 L490 392 L502 440 M482 424 L498 424 M486 408 L494 408"/>
+  </g>
+  <path d="M230 578 L292 528 L1300 522 L1362 540 L1352 580 Z" fill="url(#wall)"/>
+  <path d="M230 578 L1352 580" stroke="#3e4349" stroke-width="3"/>
+  <!-- 물에 비친 그림자 -->
+  <path d="M250 584 L1340 586 L1300 618 L300 616 Z" fill="#0c1726" opacity="0.45" filter="url(#blur4)"/>
+
+  <!-- 앞쪽 해무 -->
+  <ellipse class="mist m2" cx="560" cy="600" rx="520" ry="34" fill="#e9eef0" opacity="0.28" filter="url(#soft)"/>
+  <ellipse class="mist" cx="1220" cy="575" rx="420" ry="28" fill="#e9eef0" opacity="0.22" filter="url(#soft)"/>
+
+  <!-- 물결 -->
+  <g stroke="#dfe7ec" stroke-width="2" fill="none" stroke-linecap="round">
+    <path class="wave" d="M120 650 q40 -6 80 0 t80 0 M520 700 q50 -7 100 0 t100 0 M1060 668 q40 -6 80 0 t80 0"/>
+    <path class="wave w2" d="M300 760 q60 -8 120 0 t120 0 M900 740 q50 -7 100 0 t100 0 M1340 790 q40 -6 80 0 t80 0"/>
+    <path class="wave w3" d="M60 840 q60 -8 120 0 t120 0 M640 830 q60 -8 120 0 t120 0 M1180 870 q50 -7 100 0 t100 0"/>
+  </g>
+</svg>
