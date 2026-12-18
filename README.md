@@ -164,15 +164,17 @@ giljabi-agent/
 
 ## 8. 화면
 
-| 임무 지령서 | 장소 조사 + AI 질문 |
+| 처음 입장 — 재입장 번호 | 임무 지령서 |
 | --- | --- |
-| ![지령서](docs/screenshots/brief-1366x768.png) | ![장소 조사](docs/screenshots/map-spot-ask-1366x768.png) |
-| **근거 자료 보기** | **특별보고관 보고서** |
-| ![근거 자료](docs/screenshots/map-spot-evidence-1366x768.png) | ![보고서](docs/screenshots/report-form-1366x768.png) |
-| **교사 — 보고서 검토·우수 선정** | **학생 — 우수 보고서 전시실** |
+| ![재입장 번호](docs/screenshots/login-code-1366x768.png) | ![지령서](docs/screenshots/brief-1366x768.png) |
+| **장소 조사 + AI 가이드에게 질문** | **📝 생각 질문지** |
+| ![장소 조사](docs/screenshots/map-spot-ask-1366x768.png) | ![생각 질문지](docs/screenshots/think-1366x768.png) |
+| **보고서 — 📎 질문지 답 붙이기** | **📄 미리보기 + 🔍 AI 검토관 질문** |
+| ![보고서](docs/screenshots/report-form-1366x768.png) | ![미리보기](docs/screenshots/report-preview-1366x768.png) |
+| **교사 — 보고서·질문지·질문 기록 검토** | **학생 — 우수 보고서 전시실** |
 | ![교사](docs/screenshots/teacher-detail-1366x768.png) | ![전시실](docs/screenshots/gallery-1366x768.png) |
 
-휴대폰 화면(390×844, 360×640)과 태블릿 화면도 `docs/screenshots/`에 있습니다.
+시연은 노트북(1366×768 이상) 기준입니다. 휴대폰·태블릿 브라우저에서도 열립니다.
 
 ## 9. 한계
 
