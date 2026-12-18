@@ -148,7 +148,7 @@ export function createMap({ container, layer, spots, onPin }) {
     el.setAttribute('aria-label', `${s.id}번 장소 ${s.ko}로 이동`);
     const ring = document.createElement('span'); ring.className = 'ring';
     const num = document.createElement('span'); num.className = 'num'; num.textContent = String(s.id);
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = s.ja;
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = s.ko;
     el.append(ring, num, name);
     el.addEventListener('click', () => onPin?.(s.id));
     layer.append(el);
@@ -187,7 +187,7 @@ export function createMap({ container, layer, spots, onPin }) {
   // 가로 화면: 섬을 옆에서(긴 쪽이 가로). 세로 화면(휴대폰·태블릿): 남쪽에서 바라봐 섬을 세로로 세우고 폭에 맞춤.
   const portrait = () => camera.aspect < 0.85;
   const home = () => (portrait()
-    ? { target: new THREE.Vector3(4, GROUND, 8), yaw: 0 }
+    ? { target: new THREE.Vector3(12, GROUND, 8), yaw: 0 }
     : { target: new THREE.Vector3(0, GROUND, 2), yaw: -80 * DEG });
   const view = { target: new THREE.Vector3(0, GROUND, 2), yaw: -80 * DEG, pitch: -0.6, dist: 150, fov: 50 };
   const inset = { top: 0, right: 0, bottom: 0 };
@@ -198,7 +198,7 @@ export function createMap({ container, layer, spots, onPin }) {
 
   const fitDist = () => {
     const hfov = 2 * Math.atan(Math.tan((50 * DEG) / 2) * Math.max(0.3, camera.aspect));
-    if (portrait()) return Math.min(360, Math.max(30 / Math.tan(hfov / 2), 48 / Math.tan(25 * DEG)));
+    if (portrait()) return Math.min(360, Math.max(40 / Math.tan(hfov / 2), 48 / Math.tan(25 * DEG)));
     return Math.min(360, Math.max(110, 72 / Math.tan(hfov / 2)));
   };
   const limits = () => (mode === 'overview'

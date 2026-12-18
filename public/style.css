@@ -172,7 +172,7 @@ a { color: var(--un); }
   border-radius: 999px; padding: 3px 10px 3px 7px; font-size: 13.5px; line-height: 1.4;
 }
 .route-chips .n { color: var(--rust); font-weight: 800; }
-.route-chips .ja { font-weight: 700; }
+.route-chips .nm { font-weight: 700; }
 .route-chips .ko { color: var(--muted); font-size: 12px; }
 
 .compare { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--sea-3); border-radius: 10px; padding: 12px 14px; }
@@ -384,6 +384,9 @@ a { color: var(--un); }
 .quote { margin: 8px 0; padding: 8px 12px; background: #f6f5f1; border-left: 3px solid var(--concrete-l); border-radius: 6px; }
 .quote .orig { margin: 0; font-size: 15px; line-height: 1.65; }
 .quote .meaning { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.quote .meaning-first { margin: 0; font-size: 15px; line-height: 1.65; }
+.quote .orig.small { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.quote .orig-label { font-weight: 700; }
 .src-card .quote { background: #fff; }
 
 /* ① 두 해설자: 같은 크기·모양, 색만 다름 */
@@ -557,6 +560,7 @@ table.list tr.selected td { background: #eef4f9; }
 .notes-aside li p.empty { padding: 0; text-align: left; }
 .card.locked { text-align: center; display: grid; gap: 10px; justify-items: center; padding: 28px 18px; }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.gallery-grid > .empty { grid-column: 1 / -1; }
 .exhibit {
   background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--rust); border-radius: var(--radius);
   padding: 14px 18px; box-shadow: 0 6px 18px rgba(20, 36, 58, .08);
@@ -638,7 +642,7 @@ body[data-view="map"] #toast { top: var(--toast-top, 180px); bottom: auto; left:
   .hud-bar { gap: 4px; padding: 6px 8px 6px 10px; }
   .hud-row.main { gap: 8px; }
   .hud-row.nav { gap: 5px; padding-top: 4px; }
-  .hud .place { flex-direction: column; align-items: stretch; gap: 0; }
+  .hud .place { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
   .hud .place b, .hud .place small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hud .place b { font-size: 17px; }
   .hud .place small { font-size: 11.5px; }
@@ -681,6 +685,10 @@ body[data-view="map"] #toast { top: var(--toast-top, 180px); bottom: auto; left:
 }
 @media (max-width: 380px) {
   .topbar .brand img { display: none; }
+  .hud-row.main { gap: 6px; }
+  .hud .place b { font-size: 15.5px; }
+  .prog .bar { width: 46px; }
+  #report-btn { padding: 6px 7px; font-size: 12.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

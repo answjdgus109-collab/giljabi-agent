@@ -117,7 +117,9 @@ async function stage1() {
       rowText('en').includes('brought against their will and forced to work under harsh conditions') && rowText('ja').includes('働かされた') && rowText('ko').includes('강제로 노역'),
       JSON.stringify(cmp?.rows?.map((r) => r.lang)));
     check('[1] 지령서: 초안(draft) 표시 없음', !('draft' in (m.json.mission || {})) && !JSON.stringify(m.json).includes('확정 전 초안'));
-    check('[1] 지령서: 다섯 장소 이름(지도와 같은 데이터)', m.json.route?.length === 5 && m.json.route.every((p) => p.ja && p.ko), JSON.stringify(m.json.route));
+    const KANA = /[\u3040-\u30ff\u4e00-\u9fff]/;
+    check('[1] 지령서: 다섯 장소 이름은 한국어로만(지도와 같은 데이터)', m.json.route?.length === 5 && m.json.route.every((p) => p.ko && !KANA.test(p.ko) && !('ja' in p)), JSON.stringify(m.json.route));
+    check('[1] 화면 부제에 일본어 없음(섬 이름 하시마(端島)만)', !KANA.test(m.json.mission?.subtitle ?? '') && /하시마\(端島\)/.test(m.json.mission?.title ?? ''));
 
     const st = await s.post('/api/start', {}, T);
     check('[1] 현장 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
@@ -163,7 +165,7 @@ async function stage2() {
     check('[2] 장소 5곳 · 두 해설 · 출처 카드 · 지도 좌표', sp.status === 200 && list.length === 5
       && list.every((x) => x.kr?.sources?.length && x.jp?.sources?.length && x.fact?.source?.url && Number.isFinite(x.map?.x)), JSON.stringify(list.map((x) => x.id)));
     check('[2] 일본어 읽기 미션 없음(문화·역사 수업)', list.length && list.every((x) => !('mission' in x)) && !('mission' in spots[0]));
-    check('[2] 장소 이름 일본어 표기는 유지', list.every((x) => x.ja && x.ko));
+    check('[2] 화면용 장소 이름은 한국어(ko·about), 일본어 표기는 데이터로만', list.every((x) => x.ko && x.about && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(x.ko + x.about)));
     check('[2] 일본 측: 정부 원문 한 문장 + 출처', list.every((x) => x.jp.original?.ja && x.jp.original.source?.url));
     check('[2] 출처 없는 "약 1,300명 사망" 수치 없음', !/1,?300/.test(JSON.stringify(sp.json)));
     check('[2] 360° 실제 현장 링크(키 없음)', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=pano/.test(sp.json?.links?.pano ?? '') && !/key=/.test(sp.json.links.pano));
@@ -259,7 +261,7 @@ async function stage3() {
     for (const sp of spots) {
       await s.post('/api/spot/view', { spot: sp.id, side: 'kr' }, A);
       await s.post('/api/spot/view', { spot: sp.id, side: 'jp' }, A);
-      await s.post('/api/spot/note', { spot: sp.id, text: `${sp.ja}: 두 해설이 강조하는 시기가 달랐다.` }, A);
+      await s.post('/api/spot/note', { spot: sp.id, text: `${sp.ko}: 두 해설이 강조하는 시기가 달랐다.` }, A);
       await s.post('/api/spot/complete', { spot: sp.id }, A);
     }
     const open = await s.get('/api/report', A);

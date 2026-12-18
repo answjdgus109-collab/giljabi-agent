@@ -21,7 +21,7 @@ export default {
   mission: {
     code: 'UN-16-HASHIMA',
     title: 'UN 인권조사단 — 하시마(端島) 현장 조사',
-    subtitle: '軍艦島 · Hashima Island',
+    subtitle: '군함도 · Hashima Island',
     roleplay: '수업용 역할극입니다. 실제 UN 조사단이 아니라, 여러분이 조사관이 되어 자료를 검토합니다.',
     // 설계팀(서윤범·허서연) 확정 전 초안 — 화면에는 표시하지 않습니다.
     subject: '고등학교 일본어 × 동아시아 역사 기행',
@@ -124,7 +124,7 @@ export default {
     fields: [
       { key: 'facts', label: '1. 양측이 모두 인정한 사실', hint: '공통 확인 사실 상자에서 찾은 사실 + 출처(누가·어떤 자료)', required: true, max: 600 },
       { key: 'divideTag', label: '2-1. 양측 주장이 갈리는 지점의 종류', tags: ['해석', '책임', '기억 방식'], required: true },
-      { key: 'divide', label: '2-2. 갈리는 지점 설명 (장소 2곳 이상)', hint: '예: ① 桟橋에서 \'forced to work\'를 한국 정부는 …, 일본 정부는 …', required: true, max: 800 },
+      { key: 'divide', label: '2-2. 갈리는 지점 설명 (장소 2곳 이상)', hint: '예: ① 돌핀 부두에서 \'forced to work\'를 한국 정부는 …, 일본 정부는 …', required: true, max: 800 },
       { key: 'judge', label: '3. 조사관의 판단', hint: '어느 쪽 근거가 더 설득력 있었나, 그 이유. 근거 2개와 자료 유형(공문서·조사보고서·증언·국제기구)을 함께 쓰세요.', required: true, max: 800 },
       { key: 'recommend', label: '4. 권고안 (SDG 16)', hint: '군함도를 어떻게 기억·해설해야 할까요? 누가 · 무엇을 · 어떻게', required: true, max: 600 },
       { key: 'yasashii', label: '5. やさしい日本語 요약 (3문장)', hint: '例) 端島には 1940年代に 働かされた 人たちが いました。…', required: true, max: 400, lang: 'ja' },

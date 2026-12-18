@@ -1,4 +1,4 @@
-import { api, session, $, el, fill, toast, fmtTime } from './common.js';
+import { api, session, $, el, fill, toast, fmtTime, noFlags } from './common.js';
 
 if (!session.teacher) location.replace('index.html#teacher');
 
@@ -10,7 +10,7 @@ const call = (path, opts = {}) => api(path, { ...opts, token: session.teacher })
 });
 
 const NUM = '①②③④⑤⑥⑦⑧⑨';
-const SIDE = { kr: '🇰🇷 한국 측', jp: '🇯🇵 일본 측' };
+const SIDE = { kr: '한국 측', jp: '일본 측' };
 const T = { selected: null, alertFlags: [] };
 
 function flagBadges(flags) {
@@ -63,7 +63,7 @@ async function openDetail(id, scroll = true) {
   T.selected = id;
   T.detailStatus = d.report?.status ?? null;
   const box = $('#detail');
-  const names = Object.fromEntries(d.notes.map((n) => [n.id, `${NUM[n.id - 1] ?? n.id} ${n.ja}`]));
+  const names = Object.fromEntries(d.notes.map((n) => [n.id, `${NUM[n.id - 1] ?? n.id} ${n.ko}`]));
   const submitted = d.report?.status === 'submitted';
   fill(box,
     el('div', { class: 'detail-head' },
@@ -86,7 +86,7 @@ async function openDetail(id, scroll = true) {
             a.kind === 'deflect' && el('span', { class: 'badge', text: '판단 돌려줌' }),
             a.blocked && el('span', { class: 'badge alert', text: '차단' })),
           el('p', {}, el('b', { text: 'Q. ' }), a.question ?? ''),
-          a.answer && el('p', { class: 'ans' }, el('b', { text: 'A. ' }), a.answer),
+          a.answer && el('p', { class: 'ans' }, el('b', { text: 'A. ' }), noFlags(a.answer)),
           a.sources?.length > 0 && el('p', { class: 'hint', text: `출처: ${a.sources.join(' · ')}` }))))
           : el('p', { class: 'hint', text: '아직 질문하지 않았어요.' }),
         el('h3', { text: `⚠️ 경고 기록 (${d.alerts.length})` }),

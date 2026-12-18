@@ -57,3 +57,6 @@ export function toast(message, kind = '') {
 }
 
 export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '-');
+
+// Windows 는 국기 이모지(🇰🇷 🇯🇵)를 'KR' 'JP' 글자로 그립니다. 화면에는 국기 그림(img)을 따로 쓰므로 글 속 국기는 뺍니다.
+export const noFlags = (s) => String(s ?? '').replace(/\p{RI}{2}\s?/gu, '');

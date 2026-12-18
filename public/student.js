@@ -1,4 +1,4 @@
-import { api, session, $, el, fill, toast, fmtTime } from './common.js';
+import { api, session, $, el, fill, toast, fmtTime, noFlags } from './common.js';
 
 if (!session.token) location.replace('index.html');
 
@@ -50,8 +50,7 @@ function renderBrief() {
   if (b.compare) renderCompare(b.compare);
   $('#brief-route').replaceChildren(...places.map((p, i) => el('li', {},
     el('span', { class: 'n', text: NUM[i] ?? p.id }),
-    el('span', { class: 'ja', lang: 'ja', title: p.yomi, text: p.ja }),
-    el('span', { class: 'ko', text: p.ko.replace(/\s*\(.*\)$/, '') }))));
+    el('span', { class: 'nm', text: p.ko }))));
   $('#brief-why').replaceChildren(...b.why.map((t) => el('p', { text: t })));
   $('#brief-purpose').textContent = b.purpose;
   $('#brief-rules').replaceChildren(...b.rules.map((r, i) =>
@@ -85,8 +84,8 @@ const doneIds = () => M.data.spots.filter((s) => stateOf(s.id).done).map((s) => 
 // 조사 완료 조건(서버와 같음): 두 해설 듣기 + 수첩 1줄
 function missingOf(st) {
   return [
-    !st.kr && '🇰🇷 해설 듣기',
-    !st.jp && '🇯🇵 해설 듣기',
+    !st.kr && '한국 측 해설 듣기',
+    !st.jp && '일본 측 해설 듣기',
     !st.note?.trim() && '📝 수첩 1줄',
   ].filter(Boolean);
 }
@@ -130,7 +129,7 @@ function renderChips() {
       onclick: () => openSpot(s.id),
     },
     el('span', { class: 'n', text: st.done ? '✓' : String(s.id) }),
-    el('span', { class: 'nm', lang: st.done || here ? 'ja' : null, text: st.done || here ? s.ja : '?' })));
+    el('span', { class: 'nm', text: st.done || here ? s.ko : '?' })));
   }));
 }
 
@@ -138,18 +137,18 @@ function renderFallback() {
   $('#fallback').hidden = false;
   $('#fallback-list').replaceChildren(...M.data.spots.map((s) => el('button', {
     type: 'button', class: `fb-spot${stateOf(s.id).done ? ' done' : ''}`, onclick: () => openSpot(s.id),
-  }, el('b', { text: stateOf(s.id).done ? '✓' : num(s.id) }), el('span', { lang: 'ja', text: s.ja }), el('small', { text: s.ko }))));
+  }, el('b', { text: stateOf(s.id).done ? '✓' : num(s.id) }), el('span', { text: s.ko }), el('small', { text: s.about }))));
 }
 
 // 위 바 하나에 '지금 어디 · 다음에 할 일'을 함께 보여 줍니다. (장소 안의 할 일은 패널의 ①②③ 단계 표시)
 function setPlace() {
   const s = M.current && spotOf(M.current);
-  $('#place-ja').textContent = s ? `${num(s.id)} ${s.ja}` : '端島 · 軍艦島';
+  $('#place-ja').textContent = s ? `${num(s.id)} ${s.ko}` : '하시마(端島) · 군함도';
   let ko;
-  if (s) ko = s.ko;
+  if (s) ko = s.about;
   else {
     const next = M.data.spots.find((x) => !stateOf(x.id).done);
-    ko = next ? `${M.fallback ? '목록에서' : '끌어서 둘러보고 핀을 눌러'} ${num(next.id)} ${next.ja}부터 조사하세요`
+    ko = next ? `${M.fallback ? '목록에서' : '끌어서 둘러보고 핀을 눌러'} ${num(next.id)} ${next.ko}부터 조사하세요`
       : '다섯 곳 조사 완료 — 📁 보고서를 쓸 차례예요';
   }
   $('#place-ko').textContent = ko;
@@ -209,9 +208,13 @@ function setCollapsed(collapsed) {
 // ── 장소 패널 ──
 // 한 장소의 흐름: ① 두 해설 듣기 → ② (선택) 해설자에게 질문 → ③ 수첩 한 줄 쓰고 조사 완료
 // 공통 확인 사실·원문·자료 카드·제3자 자료는 맨 아래 '근거 자료 보기' 하나에 접어 둡니다.
+// 외국어 원문은 한국어 뜻을 먼저 보이고, 원문은 그 아래에 작게 붙입니다.
+const LANG_NAME = { ja: '일본어', en: '영어' };
 const quoteBlock = (text, lang, meaning) => el('blockquote', { class: 'quote' },
-  el('p', { class: 'orig', lang, text }),
-  meaning && el('p', { class: 'meaning', text: `뜻: ${meaning}` }));
+  meaning && lang !== 'ko'
+    ? [el('p', { class: 'meaning-first', text: meaning }),
+      el('p', { class: 'orig small' }, el('span', { class: 'orig-label', text: `${LANG_NAME[lang] ?? ''} 원문 ` }), el('span', { lang, text }))]
+    : el('p', { class: 'orig', lang, text }));
 
 const typeOf = (t) => M.data.types[t] ?? { icon: '📄', label: '자료' };
 
@@ -285,7 +288,7 @@ const SAMPLES = ['강제 동원은 어떻게 설명하나요?', '세계유산 �
 
 // 말풍선에는 짧게: 출처 번호·안내 문구를 빼고 앞부분만
 function bubbleText(answer) {
-  const t = answer.replace(/^\(실제 피해자[^)]*\)\s*/, '').replace(/^.*?해설자(로서 자료 카드로만 답할게요|예요)\.\s*/, '')
+  const t = noFlags(answer).replace(/^\(실제 피해자[^)]*\)\s*/, '').replace(/^.*?해설자(로서 자료 카드로만 답할게요|예요)\.\s*/, '')
     .replace(/\[\d+\]/g, '').replace(/•\s*/g, '').replace(/\s*\n\s*/g, ' ').trim();
   return t.length > 110 ? `${t.slice(0, 109)}…` : t;
 }
@@ -304,7 +307,7 @@ function qaItem(x) {
       el('p', { class: 'who' }, info.who,
         x.mock && el('span', { class: 'badge demo', title: 'AI 키가 없어 자료 카드 문장을 골라 답하는 데모 모드예요', text: '데모' }),
         x.kind === 'deflect' && el('span', { class: 'badge', text: '판단은 조사관에게' })),
-      el('p', { class: 'text', text: x.pending ? '자료 카드를 찾는 중…' : x.answer }),
+      el('p', { class: 'text', text: x.pending ? '자료 카드를 찾는 중…' : noFlags(x.answer) }),
       x.sources?.length > 0 && el('ul', { class: 'cite', 'aria-label': '근거로 쓴 자료' }, ...x.sources.map(sourceChip))));
 }
 
@@ -401,7 +404,7 @@ async function complete(s) {
   try {
     const r = await call('/api/spot/complete', { method: 'POST', body: { spot: s.id } });
     applyResult(s.id, r);
-    toast(r.me.reportUnlocked ? '🎉 다섯 곳 조사 완료! 이제 📁 보고서를 쓸 수 있어요.' : `✅ ${s.ja} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
+    toast(r.me.reportUnlocked ? '🎉 다섯 곳 조사 완료! 이제 📁 보고서를 쓸 수 있어요.' : `✅ ${s.ko} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -460,9 +463,8 @@ window.addEventListener('offline', syncOnline);
 function renderSheet(s) {
   fill($('#sheet-head'),
     el('p', { class: 'tags' }, el('span', { class: 'tag', text: `〔${s.tag}〕` }), s.issue),
-    el('h2', { id: 'sheet-title' }, el('span', { class: 'n', text: num(s.id) }), ' ', el('span', { lang: 'ja', text: s.ja }),
-      ' ', el('small', { lang: 'ja', text: s.yomi })),
-    el('p', { class: 'ko' }, s.ko, ' ', panoLink()));
+    el('h2', { id: 'sheet-title' }, el('span', { class: 'n', text: num(s.id) }), ' ', s.ko),
+    el('p', { class: 'ko' }, s.about, ' ', panoLink()));
   const body = fill($('#sheet-body'),
     steps(s),
     el('p', { class: 'step-label' }, el('b', { text: '🔊 ① 두 해설 듣기' }),
@@ -500,7 +502,7 @@ function notesAside(notes) {
     el('h3', { text: '📝 내 조사관 수첩' }),
     el('p', { class: 'hint', text: '다섯 장소에서 쓴 수첩이에요. 보고서의 근거로 쓰세요.' }),
     el('ol', {}, ...notes.map((n) => el('li', {},
-      el('b', {}, `${num(n.id)} `, el('span', { lang: 'ja', text: n.ja })),
+      el('b', {}, `${num(n.id)} ${n.ko}`),
       el('p', { class: n.note ? '' : 'empty', text: n.note || '(비어 있음)' })))));
 }
 

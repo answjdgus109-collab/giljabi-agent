@@ -180,7 +180,7 @@ function logEvent(entry) {
 // ── 조사 보고서 · 우수 보고서 ─────────────────────────────
 // reports.json: { [id]: { id, fields, status: 'draft'|'submitted', createdAt, updatedAt, submittedAt } }
 // featured.json: [{ no, id, anonymous, comment, fields, featuredAt }]  (선정 시점 보고서 사본)
-const reportNotes = (p) => spots.map((s) => ({ id: s.id, ja: s.ja, ko: s.ko, note: p.spots?.[s.id]?.note ?? '' }));
+const reportNotes = (p) => spots.map((s) => ({ id: s.id, ko: s.ko, note: p.spots?.[s.id]?.note ?? '' }));
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 
 function getReport(req, res) {
@@ -337,8 +337,8 @@ async function loginTeacher(req, res) {
 // 학생 화면용 임무 정보(안전 규칙 정규식·AI 원칙은 보내지 않음)
 function publicMission() {
   const { safety, principles, ...rest } = config;
-  // 지령서의 장소 칩은 3D 지도와 같은 데이터(config/spots.js)에서 가져옵니다.
-  const route = spots.map(({ id, ja, yomi, ko }) => ({ id, ja, yomi, ko }));
+  // 지령서의 장소 칩은 3D 지도와 같은 데이터(config/spots.js)에서 가져옵니다. 화면에는 한국어 이름만 씁니다.
+  const route = spots.map(({ id, ko, about }) => ({ id, ko, about }));
   return { ...rest, route, alertFlags: alertTypes(config), llm: llmInfo() };
 }
 
