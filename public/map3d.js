@@ -514,11 +514,15 @@ export function createMap({ container, layer, spots, onPin }) {
     aimed = false;
     animateTo({ yaw: view.yaw + step * (mode === 'overview' ? -30 : 30) * DEG }, reduced ? 0 : 400, 'look');
   }
-  function setDone(doneIds) {
+  function setDone(doneIds, lockedIds = []) {
     for (const p of pins) {
       const done = doneIds.includes(p.s.id);
+      const locked = lockedIds.includes(p.s.id);
       p.el.classList.toggle('done', done);
-      p.el.querySelector('.num').textContent = done ? '✓' : String(p.s.id);
+      p.el.classList.toggle('locked', locked);
+      p.el.setAttribute('aria-disabled', String(locked));
+      p.el.setAttribute('aria-label', `${p.s.id}번 장소 ${p.s.ko}${locked ? ' — 잠김(앞 장소를 먼저 조사)' : '로 이동'}`);
+      p.el.querySelector('.num').textContent = done ? '✓' : locked ? '🔒' : String(p.s.id);
     }
   }
   function setInset(next) {

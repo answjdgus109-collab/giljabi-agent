@@ -346,6 +346,11 @@ a { color: var(--un); }
 .pin.done .num { background: var(--ok); font-size: 0; }
 .pin.done .num::after { content: "✓"; font-size: 18px; }
 .pin.done .ring { display: none; }
+/* 앞 장소를 마치지 않은 장소: 흐린 회색 + 🔒 (누르면 왜 잠겼는지 알림) */
+.pin.locked .num { background: #9a948a; font-size: 14px; box-shadow: none; }
+.pin.locked .ring { display: none; }
+.pin.locked .name { opacity: .6; }
+.pin.locked { cursor: not-allowed; }
 @keyframes pin-pulse { from { transform: scale(1); opacity: .85; } to { transform: scale(2.3); opacity: 0; } }
 
 /* 3D 보기의 해설자 이름표 + 말풍선: 사진 보기와 같은 모양(이름표는 측 색으로 채움, 말하는 쪽은 황동색 테두리) */
@@ -490,6 +495,8 @@ a { color: var(--un); }
 .chip.current:not(.done) .n { background: var(--sea); }
 .chip.current:not(.done) .nm { color: var(--sea); }
 .chip:focus-visible { outline: 3px solid var(--brass); outline-offset: 1px; }
+.chip.locked { opacity: .55; cursor: not-allowed; }
+.chip.locked .n { font-size: 13px; }
 
 /* ◀ ▶ 돌기 버튼은 바 안에 (해설자·말풍선을 가리지 않게) */
 .rots { flex: none; display: flex; gap: 6px; }
@@ -516,6 +523,8 @@ a { color: var(--un); }
 .fb-spot span { font-weight: 800; font-size: 16px; }
 .fb-spot small { color: var(--muted); }
 .fb-spot.done b { background: var(--ok); }
+.fb-spot.locked { opacity: .55; cursor: not-allowed; }
+.fb-spot.locked b { background: #9a948a; font-size: 14px; }
 
 /* 장소 패널: 종이색 바탕, 위 먹색 띠. 맨 아래에 '조사 완료' 큰 버튼 고정 */
 .sheet {

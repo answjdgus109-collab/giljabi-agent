@@ -114,10 +114,26 @@ function spotFrom(body) {
   return spot;
 }
 
+// 장소는 ①부터 차례로 엽니다. 앞 장소를 마치지 않았으면 그 장소를 돌려줍니다.
+// 이미 완료한 장소는 언제든 다시 볼 수 있습니다(잠금 전에 순서 없이 완료한 기록도 그대로 둠).
+function blockingSpot(p, spot) {
+  if (p?.spots?.[spot.id]?.done) return null;
+  for (const s of spots) {
+    if (s.id === spot.id) return null;
+    if (!p?.spots?.[s.id]?.done) return s;
+  }
+  return null;
+}
+
 async function spotAction(req, res, action) {
   const user = requireRole(req, 'student');
   const body = await readJson(req);
   const spot = spotFrom(body);
+  const before = blockingSpot(progressOf(user.id), spot);
+  if (before) {
+    return send(res, 409, { error: `①부터 차례로 조사해요. 먼저 ${CIRCLED[spots.indexOf(before)]} ${before.ko} 조사를 마치세요.`,
+      locked: true, next: before.id });
+  }
   let reply = {};
 
   if (action === 'view') {

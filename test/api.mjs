@@ -1,7 +1,7 @@
 // 사용법: npm test   (또는 node test/api.mjs)
 // 서버를 데모 모드(LLM 키 없음)·임시 저장 폴더로 띄워 API와 안전 규칙을 확인하고 종료합니다.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,9 +15,13 @@ function check(name, cond, detail = '') {
   console.log(`${cond ? '✅' : '❌'} ${name}${detail && !cond ? ` — ${detail}` : ''}`);
 }
 
-// cwd·DATA_DIR 를 임시 폴더로 → 실제 .env·data 를 건드리지 않음
-async function startServer({ port, password }) {
+// cwd·DATA_DIR 를 임시 폴더로 → 실제 .env·data 를 건드리지 않음. seed: { 'progress.json': {...} } 처럼 미리 넣을 기록
+async function startServer({ port, password, seed }) {
   const dir = mkdtempSync(join(tmpdir(), 'hashima-test-'));
+  if (seed) {
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    for (const [name, value] of Object.entries(seed)) writeFileSync(join(dir, 'data', name), JSON.stringify(value));
+  }
   const env = { ...process.env, PORT: String(port), DATA_DIR: join(dir, 'data'), TEACHER_PASSWORD: password ?? '' };
   for (const k of Object.keys(env)) if (/^(LLM_API_KEY|GEMINI_API_KEY|TEACHER_PIN)$/i.test(k)) delete env[k];
   const proc = spawn(process.execPath, [join(REPO, 'server.js')], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -207,7 +211,10 @@ async function stage1() {
 
 async function stage2() {
   const { spots } = await import(pathToFileURL(join(REPO, 'config', 'spots.js')).href);
-  const s = await startServer({ port: 3989, password: PASSWORD });
+  // 순서 잠금 전에 ③만 먼저 완료한 예전 기록(지우지 않고 그대로 이어져야 함)
+  const legacy = { '2-15': { id: '2-15', kind: 'student', createdAt: '2026-12-18T10:00:00.000Z', lastSeen: '2026-12-18T10:30:00.000Z', flags: [],
+    spots: { 3: { kr: true, jp: true, note: '예전 기록', noteAt: '2026-12-18T10:20:00.000Z', done: true, doneAt: '2026-12-18T10:21:00.000Z' } } } };
+  const s = await startServer({ port: 3989, password: PASSWORD, seed: { 'progress.json': legacy } });
   try {
     for (const [file, type] of [['/map3d.js', 'text/javascript'], ['/vendor/three/three.module.min.js', 'text/javascript'], ['/flag-kr.svg', 'image/svg+xml'], ['/flag-jp.svg', 'image/svg+xml']]) {
       const r = await s.get(file);
@@ -270,6 +277,22 @@ async function stage2() {
     check('[2] 없는 장소 → 400', (await s.post('/api/spot/view', { spot: 99, side: 'kr' }, T)).status === 400);
     check('[2] 해설 side 잘못 → 400', (await s.post('/api/spot/view', { spot: id, side: 'cn' }, T)).status === 400);
     check('[2] 미션 API 없음 → 404', (await s.post('/api/spot/mission', { spot: id, choice: 0 }, T)).status === 404);
+
+    // 장소 순서 잠금: 새 특별보고관은 ①을 마치기 전에 ②~⑤를 열거나 기록할 수 없음(화면을 거치지 않은 요청도)
+    const skip = [];
+    for (const sid of [2, 3, 5]) {
+      const r = await s.post('/api/spot/view', { spot: sid, side: 'kr' }, T);
+      if (r.status !== 409 || r.json?.locked !== true || r.json?.next !== id || !r.json?.error?.includes('①부터 차례로')) skip.push(`view ${sid}:${r.status}`);
+    }
+    for (const [path, body] of [['/api/spot/note', { spot: 3, text: '③부터 써 봐요' }], ['/api/spot/ask', { spot: 3, side: 'kr', question: '강제 동원은 어떻게 설명하나요?' }],
+      ['/api/spot/complete', { spot: 3 }]]) {
+      const r = await s.post(path, body, T);
+      if (r.status !== 409 || r.json?.locked !== true) skip.push(`${path} 3:${r.status}`);
+    }
+    check('[2] 순서 잠금: ① 전에 ②·③·⑤ 보기, ③ 수첩·질문·완료 → 409', !skip.length, skip.join(', '));
+    const untouched = (await s.get('/api/spots', T)).json?.progress ?? {};
+    check('[2] 순서 잠금: 막힌 요청은 기록에 남지 않음', [2, 3, 5].every((sid) => !untouched[sid]), JSON.stringify(untouched));
+
     const early = await s.post('/api/spot/complete', { spot: id }, T);
     check('[2] 조건 미충족 조사 완료 → 409 + 남은 일 3개(두 해설·수첩)', early.status === 409 && early.json?.missing?.length === 3, JSON.stringify(early.json));
 
@@ -288,10 +311,21 @@ async function stage2() {
     const done = await s.post('/api/spot/complete', { spot: id }, T);
     check('[2] 조건 충족 → 조사 완료 1/5', done.status === 200 && done.json.spot.done === true && done.json.me.done === 1 && done.json.me.total === 5);
     check('[2] 보고서는 5곳 완료 전 잠김 → 423', (await s.post('/api/report', {}, T)).status === 423);
+    check('[2] 순서 잠금: ① 완료 → ② 열림', (await s.post('/api/spot/view', { spot: 2, side: 'kr' }, T)).status === 200);
+    const still = await s.post('/api/spot/view', { spot: 3, side: 'kr' }, T);
+    check('[2] 순서 잠금: ② 전에는 ③ 그대로 잠김(다음은 ②)', still.status === 409 && still.json?.next === 2, JSON.stringify(still.json));
+    check('[2] 순서 잠금: 완료한 ① 다시 보기 가능', (await s.post('/api/spot/view', { spot: id, side: 'jp' }, T)).status === 200);
 
     const T2 = (await s.post('/api/login/student', { id: '1-7' })).json.token;
     const back = await s.get('/api/spots', T2);
     check('[2] 다시 입장해도 진행 유지', back.json?.progress?.[id]?.done === true && back.json.me.done === 1);
+
+    const L = await s.post('/api/login/student', { id: '2-15' });
+    const lv = await s.post('/api/spot/view', { spot: 3, side: 'kr' }, L.json?.token);
+    const lnext = await s.post('/api/spot/view', { spot: 4, side: 'kr' }, L.json?.token);
+    check('[2] 순서 잠금: 예전에 ③만 완료한 기록은 유지·③ 다시 보기 가능, ④는 ① 먼저',
+      L.json?.resumed === true && lv.status === 200 && lv.json?.spot?.done === true && lv.json.me.done === 1 && lnext.status === 409 && lnext.json?.next === 1,
+      `${lv.status} ${lnext.status} ${JSON.stringify(lnext.json)}`);
   } finally { await s.stop(); }
 }
 
@@ -323,12 +357,18 @@ async function stage3() {
       && q1.json.sources.length > 0 && q1.json.sources.every((x) => x.org && x.title && x.url) && q1.json.answer.includes('🇰🇷'), JSON.stringify(q1.json));
     check('[3] 질문 수 기록(spot.asks)', q1.json?.spot?.asks === 1);
 
+    // 장소는 차례로 열리므로 B는 장소마다 질문한 뒤 그 장소를 마치고 다음 장소로 갑니다.
     const samples = ['강제 동원은 어떻게 설명하나요?', '세계유산 등재와 어떤 관련이 있나요?'];
     const none = [];
-    for (const sp of spots) for (const side of ['kr', 'jp']) for (const q of samples) {
-      const r = await s.post('/api/spot/ask', { spot: sp.id, side, question: q }, B);
-      answers.push(r.json?.answer);
-      if (r.status !== 200 || r.json.kind !== 'cards' || !r.json.sources.length) none.push(`${sp.id}${side}:${q}:${r.status}/${r.json?.kind}`);
+    for (const sp of spots) {
+      for (const side of ['kr', 'jp']) for (const q of samples) {
+        const r = await s.post('/api/spot/ask', { spot: sp.id, side, question: q }, B);
+        answers.push(r.json?.answer);
+        if (r.status !== 200 || r.json.kind !== 'cards' || !r.json.sources.length) none.push(`${sp.id}${side}:${q}:${r.status}/${r.json?.kind}`);
+      }
+      for (const side of ['kr', 'jp']) await s.post('/api/spot/view', { spot: sp.id, side }, B);
+      await s.post('/api/spot/note', { spot: sp.id, text: `${sp.ko}: 질문하고 기록했다.` }, B);
+      await s.post('/api/spot/complete', { spot: sp.id }, B);
     }
     check('[3] 예시 질문 2개 × 5곳 × 양측 → 모두 카드 근거 답변', none.length === 0, none.join(' | '));
 

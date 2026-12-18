@@ -116,6 +116,17 @@ const num = (id) => NUM[id - 1] ?? String(id);
 const spotOf = (id) => M.data.spots.find((s) => s.id === id);
 const stateOf = (id) => M.data.progress[id] ?? {};
 const doneIds = () => M.data.spots.filter((s) => stateOf(s.id).done).map((s) => s.id);
+// 장소는 ①부터 차례로 열립니다(서버와 같은 규칙). 완료한 장소는 언제든 다시 볼 수 있어요.
+function blockerOf(id) {
+  if (stateOf(id).done) return null;
+  for (const s of M.data.spots) {
+    if (s.id === id) return null;
+    if (!stateOf(s.id).done) return s;
+  }
+  return null;
+}
+const lockedIds = () => M.data.spots.filter((s) => blockerOf(s.id)).map((s) => s.id);
+const lockMessage = (b) => `①부터 차례로 조사해요. 먼저 ${num(b.id)} ${b.ko} 조사를 마치세요.`;
 
 // 조사 완료 조건(서버와 같음): 두 해설 보기 + 수첩 1줄
 function missingOf(st) {
@@ -150,30 +161,38 @@ function renderProgress() {
   btn.textContent = !me.reportUnlocked ? '📁 보고서 🔒' : me.report === 'submitted' ? '📁 보고서 ✓' : '📁 보고서 쓰기';
   btn.title = me.reportUnlocked ? '' : `${me.total}곳을 모두 조사하면 열려요`;
   renderChips();
-  M.map?.setDone(doneIds());
+  M.map?.setDone(doneIds(), lockedIds());
   if (M.fallback) renderFallback();
 }
 
-// 진행 칩: 아직 → ?, 지금 장소·완료 → 이름 (완료는 초록)
+// 진행 칩: 아직 → ?, 지금 장소·완료 → 이름 (완료는 초록), 앞 장소를 마치지 않은 장소 → 🔒 흐리게
 function renderChips() {
   $('#chips').replaceChildren(...M.data.spots.map((s) => {
     const st = stateOf(s.id);
     const here = M.current === s.id;
+    const locked = Boolean(blockerOf(s.id));
     return el('li', {}, el('button', {
-      type: 'button', class: `chip${st.done ? ' done' : ''}${here ? ' current' : ''}`,
-      'aria-label': `${s.id}번 ${s.ko}${st.done ? ' — 조사 완료' : ''}`, 'aria-current': here ? 'true' : null,
+      type: 'button', class: `chip${st.done ? ' done' : ''}${here ? ' current' : ''}${locked ? ' locked' : ''}`,
+      'aria-label': `${s.id}번 ${s.ko}${st.done ? ' — 조사 완료' : locked ? ' — 잠김(앞 장소를 먼저 조사)' : ''}`,
+      'aria-current': here ? 'true' : null, 'aria-disabled': locked ? 'true' : null,
+      title: locked ? lockMessage(blockerOf(s.id)) : null,
       onclick: () => openSpot(s.id),
     },
-    el('span', { class: 'n', text: st.done ? '✓' : String(s.id) }),
+    el('span', { class: 'n', text: st.done ? '✓' : locked ? '🔒' : String(s.id) }),
     el('span', { class: 'nm', text: st.done || here ? s.ko : '?' })));
   }));
 }
 
 function renderFallback() {
   $('#fallback').hidden = false;
-  $('#fallback-list').replaceChildren(...M.data.spots.map((s) => el('button', {
-    type: 'button', class: `fb-spot${stateOf(s.id).done ? ' done' : ''}`, onclick: () => openSpot(s.id),
-  }, el('b', { text: stateOf(s.id).done ? '✓' : num(s.id) }), el('span', { text: s.ko }), el('small', { text: s.about }))));
+  $('#fallback-list').replaceChildren(...M.data.spots.map((s) => {
+    const locked = Boolean(blockerOf(s.id));
+    return el('button', {
+      type: 'button', class: `fb-spot${stateOf(s.id).done ? ' done' : ''}${locked ? ' locked' : ''}`,
+      'aria-disabled': locked ? 'true' : null, onclick: () => openSpot(s.id),
+    }, el('b', { text: stateOf(s.id).done ? '✓' : locked ? '🔒' : num(s.id) }), el('span', { text: s.ko }),
+    el('small', { text: locked ? lockMessage(blockerOf(s.id)) : s.about }));
+  }));
 }
 
 // 위 바 하나에 '지금 어디 · 다음에 할 일'을 함께 보여 줍니다. (장소 안의 할 일은 패널의 ①②③ 단계 표시)
@@ -196,6 +215,8 @@ function setPlace() {
 function openSpot(id) {
   const s = spotOf(id);
   if (!s) return;
+  const before = blockerOf(id);
+  if (before) { toast(`🔒 ${lockMessage(before)}`, 'error'); return; }
   M.current = id;
   M.dirty = false;
   M.map?.flyTo(id);
