@@ -328,7 +328,84 @@ async function stage3() {
   } finally { await s.stop(); }
 }
 
-const stages = { unit: unitTests, 1: stage1, 2: stage2, 3: stage3 };
+// lib/llm.js — Gemini 기본 API 호출 방식과 대체 모델·시간 제한·데모 전환을 가짜 서버로 확인
+async function llmTests() {
+  const { createServer } = await import('node:http');
+  const calls = [];
+  const fake = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', async () => {
+      const call = { url: req.url, key: req.headers['x-goog-api-key'], auth: req.headers.authorization, body: JSON.parse(body || '{}') };
+      calls.push(call);
+      const reply = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
+      const model = (req.url.match(/models\/([^:]+):generateContent/) || [])[1];
+      if (req.url.endsWith('/chat/completions')) return reply(200, { choices: [{ message: { content: '호환 답 [2]' } }] });
+      if (model === 'slow') { await new Promise((r) => setTimeout(r, 800)); return reply(200, {}); }
+      if (model === 'm-cut') return reply(200, { candidates: [{ content: { parts: [{ text: '잘린' }] }, finishReason: 'MAX_TOKENS' }] });
+      if (model === 'm-ok') {
+        return reply(200, { candidates: [{ finishReason: 'STOP', content: { role: 'model',
+          parts: [{ text: '생각 요약', thought: true }, { thoughtSignature: 'abc' }, { text: '답 ' }, { text: '[1]' }] } }] });
+      }
+      return reply(404, { error: { code: 404, message: `models/${model} is no longer available to new users` } });
+    });
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${fake.address().port}/v1beta`;
+  const KEYS = ['GEMINI_API_KEY', 'LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_FALLBACK_MODELS', 'LLM_PROVIDER', 'LLM_TIMEOUT_MS'];
+  const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  const set = (vars) => { for (const k of KEYS) delete process.env[k]; Object.assign(process.env, vars); };
+  const warnings = [];
+  const realWarn = console.warn;
+  console.warn = (...a) => warnings.push(a.join(' '));
+  try {
+    const { complete, llmInfo } = await import(pathToFileURL(join(REPO, 'lib', 'llm.js')).href);
+    set({});
+    check('[AI] 키 없음 → 호출 안 함(데모 모드)', (await complete('s', [{ role: 'user', content: 'q' }])) === null && llmInfo().mode === 'demo');
+
+    set({ GEMINI_API_KEY: 'k-test', LLM_BASE_URL: base, LLM_PROVIDER: 'gemini', LLM_MODEL: 'gemini-2.5-flash', LLM_FALLBACK_MODELS: 'm-cut,m-ok' });
+    const msgs = [{ role: 'user', content: '질문1' }, { role: 'assistant', content: '답1' }, { role: 'user', content: '질문2' }];
+    const r1 = await complete('시스템 지시', msgs);
+    check('[AI] Gemini 기본 API: 404 모델 → 잘린 답(MAX_TOKENS) 건너뜀 → 다음 모델 답',
+      r1?.text === '답 [1]' && r1.model === 'm-ok', JSON.stringify(r1));
+    check('[AI] 호출 순서 2.5-flash → m-cut → m-ok, 주소 :generateContent',
+      calls.map((c) => c.url).join() === ['gemini-2.5-flash', 'm-cut', 'm-ok'].map((m) => `/v1beta/models/${m}:generateContent`).join(),
+      calls.map((c) => c.url).join());
+    const last = calls.at(-1);
+    check('[AI] x-goog-api-key 헤더, systemInstruction, assistant → role model',
+      last.key === 'k-test' && !last.auth && last.body.systemInstruction?.parts?.[0]?.text === '시스템 지시'
+      && last.body.contents.map((c) => c.role).join() === 'user,model,user', JSON.stringify(last.body));
+    calls.length = 0;
+    await complete('s', [{ role: 'user', content: 'q' }]);
+    check('[AI] 성공한 모델을 기억해 다음 요청은 바로 그 모델로', calls.length === 1 && calls[0].url.includes('/m-ok:'), calls.map((c) => c.url).join());
+    check('[AI] /api/info 모델 표시 = 실제로 쓰는 모델', llmInfo().model === 'm-ok' && llmInfo().provider === 'gemini');
+
+    set({ GEMINI_API_KEY: 'k-test', LLM_BASE_URL: base, LLM_PROVIDER: 'gemini', LLM_MODEL: 'gone', LLM_FALLBACK_MODELS: '' });
+    warnings.length = 0;
+    const f1 = await complete('s', [{ role: 'user', content: 'q' }]);
+    const f2 = await complete('s', [{ role: 'user', content: 'q' }]);
+    check('[AI] 모든 모델 실패 → { error } (예외 없음, 데모 답변으로 넘어감)', f1?.error?.includes('404') && f2?.error && !f1.text);
+    check('[AI] 실패 이유를 서버 창에 한 번만 표시', warnings.length === 1 && warnings[0].includes('⚠️ AI 호출 실패 → 데모 답변으로 대신했어요:'), JSON.stringify(warnings));
+
+    set({ GEMINI_API_KEY: 'k-test', LLM_BASE_URL: base, LLM_PROVIDER: 'gemini', LLM_MODEL: 'slow', LLM_FALLBACK_MODELS: '' });
+    const t1 = await complete('s', [{ role: 'user', content: 'q' }], { timeoutMs: 200 });
+    check('[AI] 시간 제한을 넘으면 { error: 시간 초과 }', t1?.error?.startsWith('시간 초과'), JSON.stringify(t1));
+
+    set({ LLM_API_KEY: 'k-groq', LLM_BASE_URL: `${base}/openai-like`, LLM_PROVIDER: 'openai', LLM_MODEL: 'llama' });
+    calls.length = 0;
+    const o1 = await complete('s', [{ role: 'user', content: 'q' }]);
+    check('[AI] 다른 주소(Groq 등)는 OpenAI 호환 /chat/completions + Bearer',
+      o1?.text === '호환 답 [2]' && calls[0]?.url.endsWith('/openai-like/chat/completions') && calls[0].auth === 'Bearer k-groq'
+      && calls[0].body.messages[0].role === 'system', JSON.stringify(calls[0]));
+  } finally {
+    console.warn = realWarn;
+    set({});
+    for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
+    fake.close();
+  }
+}
+
+const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3 };
 try {
   for (const fn of Object.values(stages)) await fn();
 } catch (err) {

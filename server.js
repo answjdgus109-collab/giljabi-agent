@@ -432,5 +432,5 @@ server.listen(PORT, '0.0.0.0', () => {
   for (const url of lanUrls()) console.log(`   같은 Wi-Fi 학생 기기: ${url}`);
   console.log(`   교사 화면: 첫 화면에서 [교사] 선택`);
   if (!auth.teacherEnabled) console.warn('   ⚠️  .env 에 TEACHER_PASSWORD 가 없어 교사 로그인이 꺼져 있습니다. (.env.example 참고)');
-  console.log(`   AI 모드: ${info.mode === 'live' ? `실제 AI (${info.model})` : '데모 모드 (.env 에 LLM_API_KEY 없음)'}\n`);
+  console.log(`   AI 모드: ${info.mode === 'live' ? `실제 AI (${info.provider === 'gemini' ? 'Gemini 기본 API' : 'OpenAI 호환'} · ${info.model})` : '데모 모드 (.env 에 GEMINI_API_KEY 없음)'}\n`);
 });
