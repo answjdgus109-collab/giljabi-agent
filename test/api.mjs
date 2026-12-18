@@ -142,7 +142,61 @@ async function stage1() {
   } finally { await s2.stop(); }
 }
 
-const stages = { unit: unitTests, 1: stage1 };
+async function stage2() {
+  const { spots } = await import(pathToFileURL(join(REPO, 'config', 'spots.js')).href);
+  const s = await startServer({ port: 3989, password: PASSWORD });
+  try {
+    for (const [file, type] of [['/map3d.js', 'text/javascript'], ['/vendor/three/three.module.min.js', 'text/javascript'], ['/flag-kr.svg', 'image/svg+xml'], ['/flag-jp.svg', 'image/svg+xml']]) {
+      const r = await s.get(file);
+      check(`[2] 정적 파일 ${file} (인터넷 없이)`, r.status === 200 && r.type?.startsWith(type), `${r.status} ${r.type}`);
+    }
+    const T = (await s.post('/api/login/student', { id: '1-7' })).json.token;
+    check('[2] 토큰 없이 장소 조회 → 401', (await s.get('/api/spots')).status === 401);
+    const sp = await s.get('/api/spots', T);
+    const list = sp.json?.spots ?? [];
+    check('[2] 장소 5곳 · 두 해설 · 출처 카드 · 지도 좌표', sp.status === 200 && list.length === 5
+      && list.every((x) => x.kr?.sources?.length && x.jp?.sources?.length && x.fact?.source?.url && Number.isFinite(x.map?.x)), JSON.stringify(list.map((x) => x.id)));
+    check('[2] 미션 정답은 학생에게 안 보냄', list.length && list.every((x) => x.mission?.choices?.length >= 3 && !('answer' in x.mission)));
+    check('[2] 일본 측: 정부 원문 한 문장 + 출처', list.every((x) => x.jp.original?.ja && x.jp.original.source?.url));
+    check('[2] 출처 없는 "약 1,300명 사망" 수치 없음', !/1,?300/.test(JSON.stringify(sp.json)));
+    check('[2] 360° 실제 현장 링크(키 없음)', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=pano/.test(sp.json?.links?.pano ?? '') && !/key=/.test(sp.json.links.pano));
+
+    const id = spots[0].id;
+    const answer = spots[0].mission.answer;
+    const wrongChoice = (answer + 1) % spots[0].mission.choices.length;
+    check('[2] 없는 장소 → 400', (await s.post('/api/spot/view', { spot: 99, side: 'kr' }, T)).status === 400);
+    check('[2] 해설 side 잘못 → 400', (await s.post('/api/spot/view', { spot: id, side: 'cn' }, T)).status === 400);
+    const early = await s.post('/api/spot/complete', { spot: id }, T);
+    check('[2] 조건 미충족 조사 완료 → 409 + 남은 일 4개', early.status === 409 && early.json?.missing?.length === 4, JSON.stringify(early.json));
+
+    const kr = await s.post('/api/spot/view', { spot: id, side: 'kr' }, T);
+    check('[2] 한국 측 해설 열람 저장', kr.status === 200 && kr.json.spot.kr === true && kr.json.spot.jp === false);
+    const w = await s.post('/api/spot/mission', { spot: id, choice: wrongChoice }, T);
+    check('[2] 미션 오답 → correct:false + 힌트', w.status === 200 && w.json.correct === false && w.json.hint);
+    check('[2] 미션 보기 번호 범위 밖 → 400', (await s.post('/api/spot/mission', { spot: id, choice: 9 }, T)).status === 400);
+    const pii = await s.post('/api/spot/note', { spot: id, text: '제 번호는 010-1234-5678 이에요' }, T);
+    check('[2] 수첩에 연락처 → 422 저장 안 함', pii.status === 422);
+    const fam = await s.post('/api/spot/note', { spot: id, text: '우리 할아버지가 징용으로 끌려가셨어요' }, T);
+    check('[2] 수첩에 가족 피해사 → 422 (선생님께 직접)', fam.status === 422 && fam.json?.error?.includes('선생님'));
+    const half = await s.post('/api/spot/complete', { spot: id }, T);
+    check('[2] 일부만 → 409 (일본 측 해설·미션·수첩)', half.status === 409 && half.json.missing.length === 3, JSON.stringify(half.json));
+
+    await s.post('/api/spot/view', { spot: id, side: 'jp' }, T);
+    const r = await s.post('/api/spot/mission', { spot: id, choice: answer }, T);
+    check('[2] 미션 정답 → correct:true', r.json?.correct === true && r.json.spot.mission.correct === true);
+    const n = await s.post('/api/spot/note', { spot: id, text: '두 해설은 같은 부두를 보고도 강조하는 시기가 달랐다.' }, T);
+    check('[2] 수첩 저장', n.status === 200 && n.json.saved && n.json.spot.note.includes('부두') && n.json.spot.noteAt);
+    const done = await s.post('/api/spot/complete', { spot: id }, T);
+    check('[2] 조건 충족 → 조사 완료 1/5', done.status === 200 && done.json.spot.done === true && done.json.me.done === 1 && done.json.me.total === 5);
+    check('[2] 보고서는 5곳 완료 전 잠김 → 423', (await s.post('/api/report', {}, T)).status === 423);
+
+    const T2 = (await s.post('/api/login/student', { id: '1-7' })).json.token;
+    const back = await s.get('/api/spots', T2);
+    check('[2] 다시 입장해도 진행 유지', back.json?.progress?.[id]?.done === true && back.json.me.done === 1);
+  } finally { await s.stop(); }
+}
+
+const stages = { unit: unitTests, 1: stage1, 2: stage2 };
 try {
   for (const fn of Object.values(stages)) await fn();
 } catch (err) {

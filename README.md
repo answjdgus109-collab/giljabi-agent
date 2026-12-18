@@ -187,6 +187,8 @@ giljabi-agent/
 
 - 표지 사진: Jakub Hałun, ["Hashima, Nagasaki, Japan, 20240814 1424 3412.jpg"](https://commons.wikimedia.org/wiki/File:Hashima,_Nagasaki,_Japan,_20240814_1424_3412.jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — **modified**: 1920px로 축소하고 화면에서 흑백·색조(듀오톤) 보정. 파일: `public/img/hashima-3412-1920.jpg`
 - 임무 지령서 배경 `public/cover.svg`, favicon은 팀이 직접 그린 그림입니다.
+- 3D 섬 지도(`public/map3d.js`): 섬·건물·해설자 아바타는 기본 도형으로 직접 만든 모형입니다(투어사 지도·사진·3D 모델 미사용). 국기 아이콘 `public/flag-kr.svg`·`flag-jp.svg`도 직접 그렸습니다.
+- [Three.js](https://threejs.org/) r170 (MIT, `public/vendor/three/LICENSE`) — npm 설치 없이 `public/vendor/`에 포함해 인터넷 없이 동작합니다.
 
 ---
 
