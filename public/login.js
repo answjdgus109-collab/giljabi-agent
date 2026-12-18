@@ -53,12 +53,33 @@ $('#student-form').addEventListener('submit', async (e) => {
     nick.value = r.name;
     body = { nickname: r.name };
   }
+  if (!$('#code-row').hidden && $('#code').value.trim()) body.code = $('#code').value.trim();
   try {
     const data = await api('/api/login/student', { method: 'POST', body });
     session.setStudent(data.token, data.id);
+    if (data.newCode) {
+      // 처음 입장(또는 번호가 없던 예전 기록): 번호를 한 번 크게 보여 주고 확인을 받은 뒤 입장
+      $('#code-big').textContent = data.code;
+      $('#student-form').hidden = true;
+      $('#code-panel').hidden = false;
+      $('#code-ok').focus();
+      return;
+    }
     location.href = 'student.html#brief';
-  } catch (err) { show(err.message); }
+  } catch (err) {
+    show(err.message);
+    if (err.data?.needCode) {
+      $('#code-row').hidden = false;
+      $('#code-hint').hidden = false;
+      $('#code').focus();
+    }
+  }
 });
+$('#code-ok').addEventListener('click', () => { location.href = 'student.html#brief'; });
+// 별명·모둠을 바꾸면 번호 칸은 다시 숨김
+const hideCode = () => { $('#code-row').hidden = true; $('#code-hint').hidden = true; $('#code').value = ''; };
+nick.addEventListener('change', hideCode);
+$('#grp').addEventListener('change', hideCode);
 
 $('#teacher-form').addEventListener('submit', async (e) => {
   e.preventDefault();

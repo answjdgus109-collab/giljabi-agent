@@ -5,7 +5,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { pipeline } from 'node:stream';
 import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt, timingSafeEqual, createHash } from 'node:crypto';
 
 import config from './config/mission.js';
 import { STANDARDS, SUMMARY_NOTE } from './config/standards.js';
@@ -297,7 +297,7 @@ function getFeatured(req, res) {
 
 function teacherRow(p) {
   const r = reportOf(p.id);
-  return { ...summary(p), submittedAt: r?.submittedAt ?? null, featured: allFeatured().some((f) => f.id === p.id) };
+  return { ...summary(p), code: p.code ?? null, submittedAt: r?.submittedAt ?? null, featured: allFeatured().some((f) => f.id === p.id) };
 }
 
 function teacherReport(req, res, query) {
@@ -440,24 +440,46 @@ function requireRole(req, role) {
   return user;
 }
 
-// 학생 입장: { nickname } (별명) 또는 { id } (모둠 'G3').
-//  같은 별명이면(영문 대소문자 무시) 처음 만든 기록으로 이어 갑니다. 예전 '2-15' 같은 기록도 그 값 그대로 이어집니다.
+// 학생 입장: { nickname } (별명) 또는 { id } (모둠 'G3'), 다시 들어올 때는 { code } (4자리 재입장 번호).
+//  처음 입장하면 재입장 번호를 만들어 한 번 보여 줍니다. 같은 별명(영문 대소문자 무시)으로 다시 들어오려면 그 번호가 있어야 합니다.
+//  → 다른 학생이 내 별명을 쳐서 내 조사·보고서를 이어받을 수 없습니다. 잊은 학생은 교사 화면에서 번호를 확인합니다.
+//  번호가 없던 예전 기록(재입장 번호 도입 전)은 다음 입장 때 새 번호를 받습니다.
+const newCode = () => String(randomInt(0, 10000)).padStart(4, '0');
+const sha = (v) => createHash('sha256').update(String(v)).digest();
+const sameCode = (a, b) => timingSafeEqual(sha(a), sha(b));
 async function loginStudent(req, res) {
   const body = await readJson(req);
   const parsed = body.nickname !== undefined ? auth.parseNickname(body.nickname) : auth.parseStudentId(body.id);
   if (parsed.error) return send(res, 400, { error: parsed.error });
   if (parsed.kind === 'nick' && checkInput(parsed.id, config).blocked)
     return send(res, 400, { error: '이 별명은 쓸 수 없어요. 다른 별명을 써 주세요.' });
-  let id = parsed.id;
-  let resumed = false;
-  await store.update('progress.json', {}, (all) => {
-    const key = Object.hasOwn(all, id) ? id : Object.keys(all).find((k) => k.toLowerCase() === id.toLowerCase());
-    resumed = Boolean(key);
-    id = key ?? id;
-    if (!resumed) all[id] = { id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
-    all[id].lastSeen = now();
+  const all = allProgress();
+  const key = Object.hasOwn(all, parsed.id) ? parsed.id : Object.keys(all).find((k) => k.toLowerCase() === parsed.id.toLowerCase());
+  const existing = key ? all[key] : null;
+  const ip = `code:${req.socket.remoteAddress}`;
+  if (existing?.code) {
+    const given = String(body.code ?? '').normalize('NFKC').replace(/\s/g, '');
+    const who = parsed.kind === 'group' ? '모둠' : '별명';
+    if (!given) return send(res, 403, { needCode: true, error: `이미 쓰고 있는 ${who}이에요. 처음 입장할 때 받은 재입장 번호 4자리를 넣거나, 다른 ${who}을 쓰세요.` });
+    if (auth.tooManyFailures(ip)) return send(res, 429, { needCode: true, error: '재입장 번호를 여러 번 틀렸어요. 1분 뒤 다시 해 보거나 선생님께 번호를 물어보세요.' });
+    if (!sameCode(given, existing.code)) {
+      auth.recordFailure(ip);
+      return send(res, 403, { needCode: true, error: '재입장 번호가 맞지 않아요. 잊었으면 선생님께 물어보세요.' });
+    }
+  }
+  let id = key ?? parsed.id;
+  let code = null;
+  let taken = false;
+  await store.update('progress.json', {}, (list) => {
+    // 같은 순간에 다른 학생이 같은 별명을 먼저 만든 경우
+    if (!key && Object.hasOwn(list, id)) { taken = true; return; }
+    list[id] ??= { id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
+    if (!list[id].code) { code = newCode(); list[id].code = code; }
+    list[id].lastSeen = now();
   });
-  send(res, 200, { token: auth.issue({ role: 'student', id }), id, kind: progressOf(id).kind, resumed });
+  if (taken) return send(res, 403, { needCode: true, error: '방금 다른 특별보고관이 같은 별명으로 입장했어요. 다른 별명을 써 주세요.' });
+  send(res, 200, { token: auth.issue({ role: 'student', id }), id, kind: progressOf(id).kind, resumed: Boolean(key),
+    ...(code ? { code, newCode: true } : {}) });
 }
 
 async function loginTeacher(req, res) {
@@ -542,7 +564,7 @@ const server = http.createServer(async (req, res) => {
       case 'POST /api/login/teacher': return await loginTeacher(req, res);
       case 'GET /api/mission': {
         const user = requireRole(req, 'student');
-        return send(res, 200, { ...publicMission(), opening: openingSize() > 0, me: summary(progressOf(user.id)) });
+        return send(res, 200, { ...publicMission(), opening: openingSize() > 0, me: summary(progressOf(user.id)), myCode: progressOf(user.id).code ?? null });
       }
       case 'GET /api/me': {
         const user = requireRole(req, 'student');

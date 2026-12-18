@@ -53,7 +53,7 @@ async function refresh() {
   $('#summary').textContent = `특별보고관 ${data.students.length}명 · 완료 ${done} · 제출 ${submitted} · 우수 ${data.featured}`
     + ` · AI ${data.llm.mode === 'live' ? data.llm.model : '데모 모드'}`;
   fill($('#rows'), data.students.length ? data.students.map((s) => el('tr', { class: T.selected === s.id ? 'selected' : null },
-    el('td', {}, el('b', { text: s.id })),
+    el('td', {}, el('b', { text: s.id }), s.code && el('small', { class: 'code-tag', title: '재입장 번호(잊은 학생에게 알려 주세요)', text: ` 🔑${s.code}` })),
     el('td', { text: total ? `${s.done ?? 0}/${total}` : '-' }),
     el('td', {}, reportBadge(s)),
     el('td', {}, flagBadges(s.flags)),

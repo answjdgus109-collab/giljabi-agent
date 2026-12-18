@@ -66,6 +66,7 @@ function renderBrief() {
       el('div', {}, el('b', { text: `${NUM[i]} ${r.title}` }), r.text))));
   $('#brief-sdg').textContent = b.sdg;
   $('#brief-roleplay').textContent = mission.roleplay;
+  if (data.myCode) $('#brief-roleplay').after(el('p', { class: 'my-code' }, '🔑 내 재입장 번호 ', el('b', { text: data.myCode }), ' — 같은 별명으로 다시 들어올 때 필요해요.'));
   renderBackground(b.background);
 }
 

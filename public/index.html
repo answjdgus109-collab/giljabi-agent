@@ -44,10 +44,23 @@
           <div class="field-row" id="by-group" hidden>
             <label>모둠 <select id="grp" aria-label="모둠"></select></label>
           </div>
-          <p class="hint" id="nick-hint">※ 실명 말고 별명을 입력하세요. 같은 별명으로 다시 들어오면 조사를 이어 갑니다.</p>
-          <p class="hint" id="group-hint" hidden>※ 같은 모둠으로 다시 들어오면 조사를 이어 갑니다.</p>
+          <div class="field-row" id="code-row" hidden>
+            <label for="code">재입장 번호</label>
+            <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4자리" aria-describedby="code-hint">
+          </div>
+          <p class="hint" id="code-hint" hidden>처음 입장할 때 받은 4자리 번호예요. 잊었으면 선생님께 물어보세요.</p>
+          <p class="hint" id="nick-hint">※ <b>실명·학번은 쓰지 마세요.</b> 처음 입장하면 4자리 재입장 번호를 드려요. 같은 별명으로 다시 들어올 때 필요해요.</p>
+          <p class="hint" id="group-hint" hidden>※ 처음 입장하면 4자리 재입장 번호를 드려요. 같은 모둠으로 다시 들어올 때 필요해요.</p>
           <button class="btn" type="submit" disabled>특별보고관으로 입장 →</button>
         </form>
+
+        <!-- 처음 입장: 재입장 번호를 한 번 크게 보여 줍니다 -->
+        <div id="code-panel" class="code-panel" hidden>
+          <p class="code-kicker">🔑 내 재입장 번호</p>
+          <p class="code-big" id="code-big">0000</p>
+          <p class="hint">메모해 두세요. 같은 별명으로 다시 들어올 때 이 번호가 필요해요. 임무 지령서에서도 다시 볼 수 있어요.</p>
+          <button class="btn" id="code-ok" type="button">확인했어요, 입장 →</button>
+        </div>
 
         <form id="teacher-form" hidden>
           <label class="hint" for="pw">교사 비밀번호 (서버 .env 의 TEACHER_PASSWORD)</label>

@@ -1082,3 +1082,13 @@ body[data-view="think"] .think-link { background: var(--brass); color: var(--sea
   body.print-preview .pv-tools, body.print-preview .pv-review { display: none !important; }
   body.print-preview .pv-doc { margin: 0; padding: 0; box-shadow: none; }
 }
+
+/* 🔑 재입장 번호 */
+.code-panel { text-align: center; padding: 6px 0 2px; }
+.code-kicker { margin: 0; font-weight: 800; color: var(--brass-d); }
+.code-big { margin: 6px 0 8px; font-family: var(--serif); font-size: 52px; font-weight: 700; letter-spacing: .22em; color: var(--sea); }
+.code-panel .btn { margin-top: 12px; width: 100%; }
+#code-row input { width: 110px; letter-spacing: .2em; font-weight: 700; }
+.my-code { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
+.my-code b { letter-spacing: .15em; color: var(--sea); }
+.code-tag { color: var(--muted); font-size: 12px; letter-spacing: .08em; }

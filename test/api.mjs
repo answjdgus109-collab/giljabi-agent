@@ -186,14 +186,19 @@ async function stage1() {
     }
     const seen = await s.post('/api/seen', { key: 'spot1' }, T);
     check('[1] ① 돌핀 부두에서 배경 팝업 닫음 → backgroundSeen 저장', seen.status === 200 && seen.json?.backgroundSeen === true && ({}).spot1 === undefined, JSON.stringify(seen.json));
-    const again = await s.post('/api/login/student', { nickname: '달빛 탐정' });
-    check('[1] 같은 별명으로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true && again.json.id === '달빛 탐정');
+    check('[1] 처음 입장 → 4자리 재입장 번호', /^\d{4}$/.test(a.json?.code ?? '') && a.json.newCode === true, JSON.stringify(a.json));
+    const noCode = await s.post('/api/login/student', { nickname: '달빛 탐정' });
+    check('[1] 같은 별명 + 번호 없음 → 403 needCode (남의 기록을 이어받지 못함)', noCode.status === 403 && noCode.json?.needCode === true && !noCode.json.token);
+    const wrongCode = await s.post('/api/login/student', { nickname: '달빛 탐정', code: a.json.code === '0000' ? '1111' : '0000' });
+    check('[1] 같은 별명 + 틀린 번호 → 403', wrongCode.status === 403 && !wrongCode.json?.token);
+    const again = await s.post('/api/login/student', { nickname: '달빛 탐정', code: a.json.code });
+    check('[1] 같은 별명 + 맞는 번호 → 이어 하기(resumed), 새 번호 없음', again.status === 200 && again.json.resumed === true && again.json.id === '달빛 탐정' && !again.json.code);
     const me = await s.get('/api/me', again.json.token);
     check('[1] 이어 하기: 시작 시각 유지', me.json?.startedAt === st.json.startedAt);
     const m2 = await s.get('/api/mission', again.json.token);
     check('[1] 이어 하기: 배경 팝업 본 표시 유지(다시 자동으로 안 뜸)', m2.json?.me?.backgroundSeen === true && me.json?.backgroundSeen === true, JSON.stringify(m2.json?.me));
     const fox = await s.post('/api/login/student', { nickname: 'Moon Fox' });
-    const fox2 = await s.post('/api/login/student', { nickname: 'MOON fox' });
+    const fox2 = await s.post('/api/login/student', { nickname: 'MOON fox', code: fox.json?.code });
     check('[1] 영문 별명은 대소문자가 달라도 같은 기록으로 이어 하기', fox.json?.resumed === false && fox2.json?.resumed === true && fox2.json.id === 'Moon Fox', JSON.stringify(fox2.json));
 
     const wrong = await s.post('/api/login/teacher', { password: 'nope' });
@@ -276,7 +281,9 @@ async function stage2() {
       const r = await s.get(file);
       check(`[2] 정적 파일 ${file} (인터넷 없이)`, r.status === 200 && r.type?.startsWith(type), `${r.status} ${r.type}`);
     }
-    const T = (await s.post('/api/login/student', { id: '1-7' })).json.token;
+    const T1 = (await s.post('/api/login/student', { id: '1-7' })).json;
+    const T = T1.token;
+    const T1code = T1.code;
     check('[2] 토큰 없이 장소 조회 → 401', (await s.get('/api/spots')).status === 401);
     const sp = await s.get('/api/spots', T);
     const list = sp.json?.spots ?? [];
@@ -385,11 +392,12 @@ async function stage2() {
     check('[2] 순서 잠금: ② 전에는 ③ 그대로 잠김(다음은 ②)', still.status === 409 && still.json?.next === 2, JSON.stringify(still.json));
     check('[2] 순서 잠금: 완료한 ① 다시 보기 가능', (await s.post('/api/spot/view', { spot: id, side: 'jp' }, T)).status === 200);
 
-    const T2 = (await s.post('/api/login/student', { id: '1-7' })).json.token;
+    const T2 = (await s.post('/api/login/student', { id: '1-7', code: T1code })).json.token;
     const back = await s.get('/api/spots', T2);
     check('[2] 다시 입장해도 진행 유지', back.json?.progress?.[id]?.done === true && back.json.me.done === 1);
 
     const L = await s.post('/api/login/student', { id: '2-15' });
+    check('[2] 번호 없던 예전 기록 → 다음 입장 때 새 재입장 번호', L.status === 200 && L.json?.resumed === true && /^\d{4}$/.test(L.json?.code ?? ''));
     const lv = await s.post('/api/spot/view', { spot: 3, side: 'kr' }, L.json?.token);
     const lnext = await s.post('/api/spot/view', { spot: 4, side: 'kr' }, L.json?.token);
     check('[2] 순서 잠금: 예전에 ③만 완료한 기록(질문 기록 없음)은 유지·③ 다시 보기 가능, ④는 ① 먼저',
@@ -736,6 +744,8 @@ async function stage4() {
     const rvPii = await s.post('/api/report/review', { fields: { ...FULL_REPORT, judge: '연락은 010-1234-5678' } }, A);
     check('[4] 검토관: 보고서에 연락처 → 422(AI에게 보내지 않음)', rvPii.status === 422);
     const t = (await s.post('/api/login/teacher', { password: PASSWORD })).json.token;
+    const tl = await s.get('/api/teacher/students', t);
+    check('[4] 교사 목록에 재입장 번호(잊은 학생용)', tl.json?.students?.find((x) => x.id === '질문지보고관')?.code?.length === 4);
     const det = await s.get('/api/teacher/report?id=질문지보고관', t);
     check('[4] 교사 상세: 질문지 답 + 검토관 질문 기록', det.status === 200 && det.json.thinking?.['1']?.think === '철도와 공장이 생겼다.'
       && det.json.thinkingForm?.questions?.length === 10 && det.json.reviews?.length === 1 && det.json.reviews[0].questions.length >= 1, JSON.stringify(det.json?.reviews));
