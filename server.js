@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 import config from './config/mission.js';
+import { STANDARDS, SUMMARY_NOTE } from './config/standards.js';
 import { spots, publicSpots, spotById, SOURCE_TYPES, STANCES, TESTIMONY_CARE, PANO_URL, ARTS_STORY_URL } from './config/spots.js';
 import { createStore } from './lib/store.js';
 import { createAuth } from './lib/auth.js';
@@ -240,6 +241,8 @@ async function saveReport(req, res) {
   for (const f of config.report.fields) {
     const raw = body.fields?.[f.key];
     if (f.tags) { fields[f.key] = f.tags.includes(raw) ? raw : ''; continue; }
+    // 여러 개 고르는 칸: 선택지에 있는 id 만, 중복 없이, 선택지 순서대로
+    if (f.multi) { const picked = Array.isArray(raw) ? raw : []; fields[f.key] = f.options.map((o) => o.id).filter((id) => picked.includes(id)); continue; }
     const text = cleanText(raw, f.max);
     if (text) {
       const check = checkInput(text, config);
@@ -254,7 +257,8 @@ async function saveReport(req, res) {
     }
     fields[f.key] = text;
   }
-  const missing = config.report.fields.filter((f) => f.required && !fields[f.key]).map((f) => f.label);
+  const isEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !v);
+  const missing = config.report.fields.filter((f) => f.required && isEmpty(fields[f.key])).map((f) => f.label);
   const submit = Boolean(body.submit) && missing.length === 0;
 
   await store.update('reports.json', {}, (all) => {
@@ -387,7 +391,8 @@ function publicMission() {
   const { safety, principles, ...rest } = config;
   // 지령서의 장소 칩은 3D 지도와 같은 데이터(config/spots.js)에서 가져옵니다. 화면에는 한국어 이름만 씁니다.
   const route = spots.map(({ id, ko, about }) => ({ id, ko, about }));
-  return { ...rest, route, alertFlags: alertTypes(config), llm: llmInfo() };
+  // 📜 인권 기준 서랍·장소 카드용 조항(config/standards.js)
+  return { ...rest, route, rightsStandards: STANDARDS, rightsSummaryNote: SUMMARY_NOTE, alertFlags: alertTypes(config), llm: llmInfo() };
 }
 
 // ── 🎬 오프닝 영상 — 파일 전체를 메모리에 올리지 않고 스트리밍, 바이트 범위(Range) 요청 지원 ──

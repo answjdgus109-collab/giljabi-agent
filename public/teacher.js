@@ -27,10 +27,19 @@ function reportBadge(s) {
   return el('span', { class: 'badge', text: s.reportUnlocked ? '열림 · 아직 안 씀' : '🔒' });
 }
 
-// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다.
-const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
-  el('h4', { text: x.label }),
-  x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
+// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다. 여러 개 고르는 칸(4-0)은 비어 있어도 '—'로 보입니다.
+const optOf = (x, id) => x.options?.find((o) => o.id === id);
+const fieldValue = (x, v) => {
+  if (x.multi) {
+    const ids = Array.isArray(v) ? v : v ? [String(v)] : [];
+    return el('p', { class: 'rv-std' }, ids.length
+      ? ids.map((id) => el('span', { class: `std-tag ${optOf(x, id)?.tone ?? ''}`, text: optOf(x, id)?.label ?? id }))
+      : '—');
+  }
+  return x.tags ? el('span', { class: 'tag', text: `〔${v}〕` }) : el('p', { lang: x.lang, text: v });
+};
+const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => x.multi || fields?.[x.key]).map((x) => el('section', { class: 'rv' },
+  el('h4', { text: x.label }), fieldValue(x, fields?.[x.key])));
 
 // ── 진행 상황 표 ──
 async function refresh() {

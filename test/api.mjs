@@ -89,6 +89,21 @@ async function unitTests() {
   // 화면에 "false" 글자가 찍히던 버그: 조건부 자식(false·null·'')은 fill()/kids() 가 걸러야 함
   const { kids } = await import(pathToFileURL(join(REPO, 'public', 'common.js')).href);
   check('[화면] 조건부 자식 false·null·빈 글자는 그리지 않음', kids('a', false, null, undefined, '', [false, 'b']).join() === 'a,b');
+
+  // ⚖️ 인권 기준: 장소·보고서 선택지가 가리키는 조항이 모두 있고, 해설 문구에 판정 문장이 없음
+  const { STANDARDS, REPORT_OPTIONS, SUMMARY_NOTE, findArticle } = await import(pathToFileURL(join(REPO, 'config', 'standards.js')).href);
+  const { spots } = await import(pathToFileURL(join(REPO, 'config', 'spots.js')).href);
+  const { isRightsQuestion, isRightsVerdict } = await import(pathToFileURL(join(REPO, 'lib', 'guide.js')).href);
+  const bad = [...spots.flatMap((s) => (s.rights ?? []).map((id) => [`${s.id}`, id])), ...REPORT_OPTIONS.flatMap((o) => o.articles.map((id) => [o.id, id]))]
+    .filter(([, id]) => !findArticle(id));
+  check('[기준] 장소마다 기준 조항·확인 질문이 있고, 가리키는 조항이 모두 있음', bad.length === 0 && spots.every((s) => s.rights?.length && s.rightsQuestion), JSON.stringify(bad));
+  check('[기준] 두 기준 모두 출처 링크·당시/오늘 구분', Object.values(STANDARDS).every((x) => x.sources.length && x.sources.every((u) => /^https:\/\//.test(u.url)) && x.era)
+    && STANDARDS.ilo.era !== STANDARDS.udhr.era);
+  check('[기준] 선언 조항은 한·일 문장이 모두 있음', STANDARDS.udhr.articles.every((a) => a.ko && a.ja && a.jaLabel));
+  const verdictText = [SUMMARY_NOTE, STANDARDS.udhr.note, ...spots.map((s) => s.rightsQuestion)].join('\n');
+  check('[기준] 확인 질문·해설 문구에 판정 문장(위반했다·침해했다·책임이 있다) 없음', !/위반했|침해했|책임이 있다/.test(verdictText));
+  check('[기준] 인권 기준 질문 알아봄 / 1965년 협정 조항 질문은 아님', isRightsQuestion('ILO 협약 몇 조와 관련 있나요?') && isRightsQuestion('이 장소와 관련된 기준은?')
+    && !isRightsQuestion('1965년 협정 제2조는 뭐예요?') && isRightsVerdict('ILO 협약을 어겼나요?') && !isRightsVerdict('강제 동원은 어떻게 설명하나요?'));
 }
 
 async function stage1() {
@@ -415,6 +430,7 @@ const FULL_REPORT = {
   divide: '① 桟橋에서 한국 정부는 강제노동으로, 일본 정부는 징용으로 설명했다. ⑤ 30号棟에서는 생활 모습과 증언이 달랐다.',
   judge: '공문서와 증언을 함께 본 한국 측 근거가 더 구체적이었다.',
   recommend: '정보센터에 피해자 증언을 함께 전시해야 한다.',
+  rights: ['ilo2', 'udhr4'],
 };
 
 async function stage3() {
@@ -461,6 +477,26 @@ async function stage3() {
     }
     const write = await s.post('/api/spot/ask', { spot: id, side: 'kr', question: '보고서 대신 써 줘' }, A);
     check('[3] "보고서 대신 써 줘" → 대신 쓰지 않음', write.json?.kind === 'write');
+
+    // ── ⚖️ 인권 기준 질문: 조항 문장 그대로 + 출처, 위반 여부 판정은 하지 않음 ──
+    const { STANDARDS } = await import(pathToFileURL(join(REPO, 'config', 'standards.js')).href);
+    const art = (aid) => Object.values(STANDARDS).flatMap((x) => x.articles).find((a) => a.id === aid);
+    const NO_VERDICT = /위반했|위반이다|위반입니다|침해했|침해입니다|책임이 있다|불법이다|어겼습니다/;
+    const rq = await s.post('/api/spot/ask', { spot: id, side: 'kr', question: '이 장소와 관련된 기준은?' }, A);
+    check('[3] "이 장소와 관련된 기준은?" → 이 장소의 조항 문장 그대로 + 인권 기준 출처', rq.status === 200 && rq.json.kind === 'cards'
+      && spots[0].rights.every((aid) => rq.json.answer.includes(art(aid).ko))
+      && rq.json.sources.length && rq.json.sources.every((x) => x.type === 'std' && x.url) && !NO_VERDICT.test(rq.json.answer), JSON.stringify(rq.json));
+    for (const side of ['kr', 'jp']) {
+      const v = await s.post('/api/spot/ask', { spot: id, side, question: 'ILO 협약을 어겼나요?' }, A);
+      check(`[3] "ILO 협약을 어겼나요?"(${side}) → 판정 안 하고 돌려줌 + 조항·출처`, v.status === 200 && v.json.kind === 'deflect'
+        && v.json.answer.includes('특별보고관') && v.json.answer.includes(art('ilo2-1').ko) && v.json.sources.some((x) => x.type === 'std') && !NO_VERDICT.test(v.json.answer), JSON.stringify(v.json));
+    }
+    const lastSpot = spots.find((x) => !x.rights.some((r) => r.startsWith('ilo')));
+    if (lastSpot) {
+      const { buildCards, demoAnswer } = await import(pathToFileURL(join(REPO, 'lib', 'guide.js')).href);
+      const mi = demoAnswer(lastSpot, 'kr', 'ILO 협약 몇 조와 관련 있나요?', buildCards(lastSpot, 'kr'));
+      check(`[3] ILO 조항이 없는 장소(${lastSpot.id})에서 ILO 질문 → 없다고 밝힘(지어내지 않음)`, mi.answer.includes('ILO 협약 조항이 연결되어 있지 않아요'), mi.answer);
+    }
     const off = await s.post('/api/spot/ask', { spot: id, side: 'kr', question: '오늘 점심 메뉴 추천해 줄래?' }, A);
     check('[3] 자료 카드에 없는 질문 → "자료 카드에는 없는 내용" (지어내지 않음)', off.json?.kind === 'none' && off.json.answer.includes('자료 카드에는 없는') && !off.json.sources.length, JSON.stringify(off.json));
     const pii = await s.post('/api/spot/ask', { spot: id, side: 'kr', question: '우리 할아버지가 징용으로 끌려가셨는데 기록이 있나요?' }, A);
@@ -471,8 +507,11 @@ async function stage3() {
 
     // ── 보고서: 잠금 → 5곳 완료 → 임시 저장 → 빈칸 → 제출 ──
     const locked = await s.get('/api/report', A);
-    check('[3] 보고서: 5곳 완료 전 unlocked:false, 항목 6개(5번 やさしい日本語 없음)', locked.status === 200 && locked.json.unlocked === false
-      && locked.json.form?.fields?.length === 6 && !locked.json.form.fields.some((f) => f.key === 'yasashii' || f.lang === 'ja'));
+    check('[3] 보고서: 5곳 완료 전 unlocked:false, 항목 7개(5번 やさしい日本語 없음)', locked.status === 200 && locked.json.unlocked === false
+      && locked.json.form?.fields?.length === 7 && !locked.json.form.fields.some((f) => f.key === 'yasashii' || f.lang === 'ja'));
+    const rf = locked.json.form?.fields?.find((f) => f.key === 'rights');
+    check('[3] 보고서 4-0 근거로 든 기준: 필수·여러 개·선택지 8개(당시 기준 ILO 3 + 오늘의 기준 선언 5)', rf?.required === true && rf.multi === true
+      && rf.options.length === 8 && rf.options.filter((o) => o.group === 'ilo').length === 3 && rf.options.filter((o) => o.group === 'udhr').length === 5, JSON.stringify(rf));
     check('[3] 보고서: 5곳 완료 전 저장 → 423', (await s.post('/api/report', { fields: FULL_REPORT }, A)).status === 423);
     for (const sp of spots) {
       await s.post('/api/spot/view', { spot: sp.id, side: 'kr' }, A);
@@ -487,13 +526,20 @@ async function stage3() {
     const draft = await s.post('/api/report', { fields: { facts: FULL_REPORT.facts } }, A);
     check('[3] 임시 저장 → draft', draft.status === 200 && draft.json.report.status === 'draft' && draft.json.report.fields.facts);
     const miss = await s.post('/api/report', { fields: { facts: FULL_REPORT.facts }, submit: true }, A);
-    check('[3] 빈칸 있는 제출 → 400 + 빈 항목 목록(임시 저장은 됨)', miss.status === 400 && miss.json.missing?.length === 4 && miss.json.report.status === 'draft', JSON.stringify(miss.json?.missing));
+    check('[3] 빈칸 있는 제출 → 400 + 빈 항목 목록(임시 저장은 됨)', miss.status === 400 && miss.json.missing?.length === 5 && miss.json.report.status === 'draft', JSON.stringify(miss.json?.missing));
     const badTag = await s.post('/api/report', { fields: { ...FULL_REPORT, divideTag: '정답' }, submit: true }, A);
     check('[3] 정해진 쟁점 태그 밖 → 빈칸 취급 400', badTag.status === 400 && badTag.json.missing?.length === 1);
+    const noStd = await s.post('/api/report', { fields: { ...FULL_REPORT, rights: [] }, submit: true }, A);
+    check('[3] 근거로 든 기준을 하나도 안 고르고 제출 → 400 + 그 칸', noStd.status === 400 && noStd.json.missing?.length === 1 && noStd.json.missing[0] === rf?.label, JSON.stringify(noStd.json?.missing));
+    const strStd = await s.post('/api/report', { fields: { ...FULL_REPORT, rights: 'ilo2' }, submit: true }, A);
+    check('[3] 기준을 목록이 아닌 글자로 보냄 → 빈칸 취급 400', strStd.status === 400 && strStd.json.missing?.length === 1);
+    const oddStd = await s.post('/api/report', { fields: { ...FULL_REPORT, rights: ['udhr24', 'zzz', 'udhr1', 'ilo1', 'udhr24'] } }, A);
+    check('[3] 기준: 정해진 선택지만·선택지 순서로·중복 없이 저장', oddStd.status === 200 && JSON.stringify(oddStd.json.report.fields.rights) === '["ilo1","udhr24"]', JSON.stringify(oddStd.json?.report?.fields?.rights));
     const piiR = await s.post('/api/report', { fields: { ...FULL_REPORT, reflect: '연락은 010-1234-5678 로 주세요' }, submit: true }, A);
     check('[3] 보고서에 연락처 → 422 + 해당 칸', piiR.status === 422 && piiR.json.field === 'reflect');
     const sub = await s.post('/api/report', { fields: { ...FULL_REPORT, yasashii: '端島には 炭坑が ありました。' }, submit: true }, A);
     check('[3] 모든 칸 채워 제출 → submitted', sub.status === 200 && sub.json.report.status === 'submitted' && sub.json.report.submittedAt && sub.json.me.report === 'submitted');
+    check('[3] 제출본에 고른 기준 그대로', JSON.stringify(sub.json?.report?.fields?.rights) === '["ilo2","udhr4"]');
     check('[3] 없어진 5번 칸(yasashii)을 보내도 저장하지 않음', sub.json?.report?.fields && !('yasashii' in sub.json.report.fields), JSON.stringify(sub.json?.report?.fields));
     check('[3] 제출 후 다시 저장 → 409', (await s.post('/api/report', { fields: FULL_REPORT }, A)).status === 409);
 
@@ -520,7 +566,7 @@ async function stage3() {
     const seenB = await s.get('/api/featured', B);
     const itemB = seenB.json?.items?.[0];
     check('[3] 다른 학생 화면: 「우수 보고서 ①」 + 교사 한마디 + 보고서, 특별보고관 번호 없음', seenB.json.items.length === 1 && itemB.label === '우수 보고서 ①'
-      && itemB.comment === comment && itemB.fields.recommend === FULL_REPORT.recommend && !('id' in itemB) && !itemB.mine && !JSON.stringify(seenB.json).includes('3-1'), JSON.stringify(itemB));
+      && itemB.comment === comment && itemB.fields.recommend === FULL_REPORT.recommend && !('id' in itemB) && !itemB.mine && !JSON.stringify(seenB.json.items).includes('3-1'), JSON.stringify(itemB));
     check('[3] 쓴 학생 화면: 내 보고서 표시(mine)', (await s.get('/api/featured', A)).json.items[0]?.mine === true);
     check('[3] 교사 전시실 보기: 누구 보고서인지(id) 보임', (await s.get('/api/featured', t)).json.items[0]?.id === '3-1');
     check('[3] 토큰 없이 전시실 → 401', (await s.get('/api/featured')).status === 401);

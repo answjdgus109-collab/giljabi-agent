@@ -17,6 +17,7 @@
     <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span><span class="brand-short" aria-hidden="true">특별보고관 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
+    <button class="btn ghost small std-btn" id="std-open" type="button" title="국제 인권 기준 — 당시 기준과 오늘의 기준">📜<span class="std-text"> 인권 기준</span><span class="std-short"> 기준</span></button>
     <button class="btn ghost small bg-btn" id="bg-open" type="button" title="배경 다시 보기">📌<span class="bg-text"> 배경 다시 보기</span><span class="bg-short"> 배경</span></button>
     <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
     <button class="btn ghost small" id="logout" type="button">나가기</button>
@@ -186,6 +187,22 @@
     </div>
     <div class="bg-actions">
       <button class="btn" id="bg-ok" type="button">확인</button>
+    </div>
+  </dialog>
+
+  <!-- 📜 인권 기준 서랍: 탭 2개(당시 기준 · ILO 강제노동협약 1930 / 오늘의 기준 · 세계인권선언 1948). 내용은 config/standards.js. 바깥 누르기·Esc·닫기로 닫힘 -->
+  <dialog id="std-dialog" class="bg-dialog std-dialog" aria-labelledby="std-title">
+    <div class="bg-inner">
+      <div class="std-head">
+        <p class="bg-kicker">📜 국제 인권 기준</p>
+        <button class="std-x" id="std-x" type="button" aria-label="닫기">✕</button>
+      </div>
+      <h2 class="bg-title" id="std-title" tabindex="-1">당시 기준과 오늘의 기준</h2>
+      <div class="std-tabs" id="std-tabs" role="tablist" aria-label="기준 고르기"></div>
+      <div class="std-panel" id="std-panel" role="tabpanel"></div>
+    </div>
+    <div class="bg-actions">
+      <button class="btn" id="std-ok" type="button">확인</button>
     </div>
   </dialog>
 

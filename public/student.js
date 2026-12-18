@@ -98,6 +98,66 @@ bgDialog.addEventListener('close', () => {
   call('/api/seen', { method: 'POST', body: { key: 'spot1' } }).catch(() => {});
 });
 
+// ── 📜 인권 기준 서랍 — 탭 2개(당시 기준 · ILO 1930 / 오늘의 기준 · 세계인권선언 1948). 오늘의 기준에서만 [한국어 | 日本語] ──
+const STD = { all: data.rightsStandards ?? {}, tab: 'ilo', lang: 'ko', hl: [], dialog: $('#std-dialog') };
+const SUMMARY_NOTE = data.rightsSummaryNote ?? '';
+const findArt = (id) => {
+  for (const inst of Object.values(STD.all)) {
+    const a = inst.articles.find((x) => x.id === id);
+    if (a) return { inst, a };
+  }
+  return null;
+};
+function renderStd() {
+  const insts = Object.values(STD.all);
+  fill($('#std-tabs'), insts.map((inst) => el('button', {
+    type: 'button', role: 'tab', class: `std-tab ${inst.tone}`, id: `std-tab-${inst.id}`, 'aria-controls': 'std-panel',
+    'aria-selected': String(inst.id === STD.tab), tabindex: inst.id === STD.tab ? '0' : '-1',
+    onclick: () => { STD.tab = inst.id; renderStd(); $(`#std-tab-${inst.id}`).focus(); },
+  }, el('span', { class: `std-tag ${inst.tone}`, text: inst.era }), el('span', { class: 'std-tab-name', text: inst.name }))));
+  const inst = STD.all[STD.tab];
+  if (!inst) return;
+  const ja = STD.lang === 'ja' && inst.langs.includes('ja');
+  $('#std-panel').setAttribute('aria-labelledby', `std-tab-${inst.id}`);
+  fill($('#std-panel'),
+    el('p', { class: `std-note ${inst.tone}`, text: inst.note }),
+    inst.langs.length > 1 && el('div', { class: 'std-lang', role: 'group', 'aria-label': '조항 언어' },
+      [['ko', '한국어'], ['ja', '日本語']].map(([k, t]) => el('button', { type: 'button', class: STD.lang === k ? 'on' : '', 'aria-pressed': String(STD.lang === k), text: t,
+        onclick: () => { STD.lang = k; renderStd(); } }))),
+    el('ol', { class: 'std-articles' }, inst.articles.map((a) => el('li', { id: `std-${a.id}`, class: STD.hl.includes(a.id) ? 'hl' : '' },
+      el('span', { class: `std-tag ${inst.tone}`, text: ja ? a.jaLabel : a.label }),
+      el('p', { lang: ja ? 'ja' : 'ko', text: ja ? a.ja : a.ko }),
+      a.summary && el('p', { class: 'std-summary', text: SUMMARY_NOTE })))),
+    inst.words && el('details', { class: 'words' }, el('summary', { text: '📖 낱말 도움' }),
+      el('ul', {}, inst.words.map(([w, yomi, ko]) => el('li', {}, el('b', { lang: 'ja', text: w }), ` (${yomi}) ${ko}`)))),
+    el('p', { class: 'std-src' }, inst.sources.flatMap((x, j) => [j ? ' · ' : null, link(x.url, `출처: ${x.org} — ${x.title} ↗`)])));
+}
+// 탭 방향키 이동(←/→)
+$('#std-tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const ids = Object.keys(STD.all);
+  const i = ids.indexOf(STD.tab);
+  STD.tab = ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
+  renderStd();
+  $(`#std-tab-${STD.tab}`).focus();
+  e.preventDefault();
+});
+// tab: 열 탭, hl: 이 장소와 관련된 조항 id(밑줄 표시)
+function openStd(tab, hl = []) {
+  if (tab && STD.all[tab]) STD.tab = tab;
+  STD.hl = hl;
+  renderStd();
+  if (!STD.dialog.open) STD.dialog.showModal();
+  STD.dialog.querySelector('.bg-inner').scrollTop = 0;
+  const first = hl.map((id) => document.getElementById(`std-${id}`)).find(Boolean);
+  if (first) first.scrollIntoView({ block: 'center' });
+  $('#std-title').focus({ preventScroll: true });
+}
+$('#std-open').addEventListener('click', () => openStd());
+$('#std-ok').addEventListener('click', () => STD.dialog.close());
+$('#std-x').addEventListener('click', () => STD.dialog.close());
+STD.dialog.addEventListener('click', (e) => { if (e.target === STD.dialog) STD.dialog.close(); });
+
 // ── 🎬 오프닝 영상 — '조사 시작'을 누른 그 클릭으로 재생(소리 포함). 막히면 ▶ 버튼, 끝나거나 건너뛰면 조사 맵 ──
 const OP = { dialog: $('#opening'), video: $('#opening-video'), play: $('#opening-play') };
 if (data.opening) OP.video.src = '/media/opening.mp4';
@@ -461,6 +521,27 @@ async function listen(s, side, btn, lead) {
   catch (err) { toast(err.message, 'error'); }
 }
 
+// 📜 이 장소와 관련된 인권 기준(config/spots.js rights) — 조항 문장 그대로 + 확인할 질문. 판정하지 않음
+function rightsBox(s) {
+  const list = (s.rights ?? []).map(findArt).filter(Boolean);
+  if (!list.length) return null;
+  const insts = [...new Set(list.map((x) => x.inst))];
+  return el('details', { class: 'box rights' },
+    el('summary', {}, el('b', { text: '📜 이 장소와 관련된 인권 기준' }),
+      el('span', { class: 'rights-tags' }, insts.map((inst) => el('span', { class: `std-tag ${inst.tone}`, text: `${inst.era} · ${inst.short}` })))),
+    s.rightsQuestion && el('p', { class: 'rights-q', text: `💭 ${s.rightsQuestion}` }),
+    insts.map((inst) => el('div', { class: 'rights-inst' },
+      el('ul', { class: 'rights-list' }, list.filter((x) => x.inst === inst).map(({ a }) => el('li', {},
+        el('span', { class: `std-tag ${inst.tone}`, text: `${inst.short} ${a.label}` }),
+        el('p', { text: a.ko }),
+        a.summary && el('p', { class: 'std-summary', text: SUMMARY_NOTE })))),
+      el('p', { class: 'rights-note', text: inst.note }))),
+    el('p', { class: 'rights-foot' },
+      el('small', { text: '두 정부의 자료와 나란히 놓고 확인할 거리예요. 판단은 특별보고관이 자료로 해요.' }),
+      el('button', { type: 'button', class: 'btn ghost small', text: '📜 인권 기준 서랍에서 보기',
+        onclick: () => openStd(list[0].inst.id, list.map((x) => x.a.id)) })));
+}
+
 // ② AI 해설자에게 질문: 그 장소·그 측 자료 카드만 근거로 답하고 출처를 붙입니다(서버 lib/guide.js).
 const SAMPLES = ['강제 동원은 어떻게 설명하나요?', '세계유산 등재와 어떤 관련이 있나요?', '어느 쪽이 맞아요?'];
 
@@ -653,6 +734,7 @@ function renderSheet(s) {
     el('p', { class: 'step-label' }, el('b', { text: '① 두 해설 보기' }),
       el('small', { text: ' — 각 정부의 공식 입장을 같은 분량으로 소개해요(국민 전체의 대표가 아님). 판단은 특별보고관이 해요.' })),
     el('div', { class: 'sides' }, sideBox(s, 'kr'), sideBox(s, 'jp')),
+    rightsBox(s),
     askBox(s),
     noteBox(s),
     evidence(s));
@@ -669,7 +751,7 @@ $('#rot-left').addEventListener('click', () => M.map?.rotate(-1));
 $('#rot-right').addEventListener('click', () => M.map?.rotate(1));
 $('#report-btn').addEventListener('click', () => { location.hash = '#report'; });
 window.addEventListener('keydown', (e) => {
-  if (bgDialog.open || OP.dialog.open) return;
+  if (bgDialog.open || OP.dialog.open || STD.dialog.open) return;
   if (e.defaultPrevented || $('#map').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === 'ArrowLeft') M.map?.rotate(-1);
   else if (e.key === 'ArrowRight') M.map?.rotate(1);
@@ -679,10 +761,19 @@ window.addEventListener('keydown', (e) => {
 // ── ④ 특별보고관 보고서 — 학생이 직접 씀. 5곳 완료 시 열림, 제출하면 교사에게 전달 ──
 const R = { data: null };
 
-// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다.
-const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
-  el('h4', { text: x.label }),
-  x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
+// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다. 여러 개 고르는 칸(4-0)은 비어 있어도 '—'로 보입니다.
+const optOf = (x, id) => x.options?.find((o) => o.id === id);
+const fieldValue = (x, v) => {
+  if (x.multi) {
+    const ids = Array.isArray(v) ? v : v ? [String(v)] : [];
+    return el('p', { class: 'rv-std' }, ids.length
+      ? ids.map((id) => el('span', { class: `std-tag ${optOf(x, id)?.tone ?? ''}`, text: optOf(x, id)?.label ?? id }))
+      : '—');
+  }
+  return x.tags ? el('span', { class: 'tag', text: `〔${v}〕` }) : el('p', { lang: x.lang, text: v });
+};
+const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => x.multi || fields?.[x.key]).map((x) => el('section', { class: 'rv' },
+  el('h4', { text: x.label }), fieldValue(x, fields?.[x.key])));
 
 function notesAside(notes) {
   return el('aside', { class: 'card notes-aside', 'aria-label': '내 보고관 수첩' },
@@ -696,6 +787,21 @@ function notesAside(notes) {
 function fieldRow(x, value) {
   const id = `rf-${x.key}`;
   const label = [x.label, x.required ? el('span', { class: 'req', text: ' *' }) : el('small', { text: ' (선택)' })];
+  if (x.multi) {
+    // 여러 개 고르기 — 당시 기준 / 오늘의 기준 묶음별 체크박스
+    const picked = Array.isArray(value) ? value : [];
+    const groups = [...new Set(x.options.map((o) => o.group))];
+    return el('fieldset', { class: 'rf multi', 'data-key': x.key },
+      el('legend', {}, ...label),
+      x.hint && el('p', { class: 'rf-hint', text: x.hint }),
+      groups.map((g) => el('div', { class: 'std-group' },
+        el('p', { class: 'std-group-title' }, el('span', { class: `std-tag ${STD.all[g]?.tone ?? ''}`, text: STD.all[g]?.era ?? g }), ` ${STD.all[g]?.name ?? ''}`),
+        el('div', { class: 'tag-choices' }, x.options.filter((o) => o.group === g).map((o) => el('label', { class: 'tag-choice std-choice' },
+          el('input', { type: 'checkbox', name: id, value: o.id, checked: picked.includes(o.id),
+            onchange: (e) => e.target.closest('.rf').classList.remove('missing') }),
+          el('span', { text: o.label })))))),
+      el('button', { type: 'button', class: 'btn ghost small', text: '📜 조항 문장 보기', onclick: () => openStd() }));
+  }
   if (x.tags) {
     return el('fieldset', { class: 'rf tags', 'data-key': x.key },
       el('legend', {}, ...label),
@@ -756,7 +862,8 @@ async function renderReport() {
 function collectFields() {
   const fields = {};
   for (const x of R.data.form.fields) {
-    fields[x.key] = x.tags ? ($(`input[name="rf-${x.key}"]:checked`)?.value ?? '') : $(`#rf-${x.key}`).value;
+    fields[x.key] = x.multi ? [...document.querySelectorAll(`input[name="rf-${x.key}"]:checked`)].map((i) => i.value)
+      : x.tags ? ($(`input[name="rf-${x.key}"]:checked`)?.value ?? '') : $(`#rf-${x.key}`).value;
   }
   return fields;
 }
@@ -769,7 +876,8 @@ function markMissing(keys) {
 
 async function saveReportForm(submit) {
   const fields = collectFields();
-  const empty = R.data.form.fields.filter((x) => x.required && !String(fields[x.key]).trim()).map((x) => x.key);
+  const isEmpty = (v) => (Array.isArray(v) ? !v.length : !String(v).trim());
+  const empty = R.data.form.fields.filter((x) => x.required && isEmpty(fields[x.key])).map((x) => x.key);
   if (submit && !empty.length && !confirm('제출하면 선생님께 전달되고, 돌려받기 전까지 고칠 수 없어요. 제출할까요?')) return;
   try {
     const r = await call('/api/report', { method: 'POST', body: { fields, submit } });

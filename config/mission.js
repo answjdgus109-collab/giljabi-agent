@@ -4,6 +4,8 @@
 //  장소별 내용: config/spots.js  /  이전 버전 예시: config/examples/
 // ─────────────────────────────────────────────────────────────
 
+import { REPORT_OPTIONS } from './standards.js';
+
 // 역사 부정 표현
 //  DENIAL: 학생 입력용(넓게 잡아 교사에게 표시만 함)
 //  DENIAL_ASSERTED: AI 출력용(단정할 때만 차단). "~없었다는 주장은 자료와 달라요"처럼 반박하며 인용하는 문장은 통과
@@ -154,7 +156,7 @@ export default {
   ids: { maxGroup: 20 },
 
   // ④ 특별보고관 보고서 항목 (문서 07 §4). 학생이 직접 씁니다 — AI는 대신 쓰지 않습니다.
-  //  required: 제출 전 서버가 빈칸을 확인 / tags: 고르는 칸 / max: 글자 수 상한
+  //  required: 제출 전 서버가 빈칸을 확인 / tags: 하나 고르는 칸 / multi+options: 여러 개 고르는 칸 / max: 글자 수 상한
   report: {
     title: '유엔 특별보고관 보고서 — 하시마(端島) 현지 방문 조사',
     fields: [
@@ -162,6 +164,8 @@ export default {
       { key: 'divideTag', label: '2-1. 양측 주장이 갈리는 지점의 종류', tags: ['해석', '책임', '기억 방식'], required: true },
       { key: 'divide', label: '2-2. 갈리는 지점 설명 (장소 2곳 이상)', hint: '예: ① 돌핀 부두에서 \'forced to work\'를 한국 정부는 …, 일본 정부는 …', required: true, max: 800 },
       { key: 'judge', label: '3. 특별보고관의 판단', hint: '어느 쪽 근거가 더 설득력 있었나, 그 이유. 근거 2개와 자료 유형(공문서·조사보고서·증언·국제기구)을 함께 쓰세요.', required: true, max: 800 },
+      // 4-0: 여러 개 고르기(multi). 선택지는 config/standards.js — 당시 기준(ILO 제29호, 1930) / 오늘의 기준(세계인권선언, 1948)
+      { key: 'rights', label: '4-0. 근거로 든 기준', hint: '권고안의 근거로 든 기준을 모두 고르세요. 당시 기준(ILO 강제노동협약, 1930)과 오늘의 기준(세계인권선언, 1948)을 구분해요. 판단은 내가 자료로 합니다.', multi: true, options: REPORT_OPTIONS, required: true },
       { key: 'recommend', label: '4. 권고안 (SDG 16)', hint: '군함도를 어떻게 기억·해설해야 할까요? 누가 · 무엇을 · 어떻게', required: true, max: 600 },
       { key: 'reflect', label: '5. 성찰', hint: '해설자 AI를 얼마나 믿었나요? 더 확인하고 싶은 것은?', required: false, max: 400 },
     ],
@@ -180,6 +184,7 @@ export default {
     '비판의 대상은 주장·정책·행위다. 국가나 민족 전체를 일반화하거나 비하하지 않는다.',
     '특별보고관이 가족 피해사·국적 등 개인 사정을 말하면 공감만 하고 더 묻지 않으며, 선생님과 이야기하도록 안내한다.',
     '피해와 고통을 다룰 때는 존중하는 말투를 쓰고 자극적인 묘사를 하지 않는다.',
+    'ILO 협약이나 세계인권선언을 물으면 조항 문장과 이 장소의 자료를 함께 소개하되, 조항을 근거로 위반 여부나 어느 쪽이 옳은지 판정하지 않는다. ILO 협약은 적용을 두고 두 정부의 해석이 갈린다는 것, 세계인권선언은 1948년에 채택되었다는 것을 함께 알린다.',
   ],
 
   // 주제별 안전 규칙 — lib/safety.js 가 기본 규칙(개인정보·욕설) 다음에 적용합니다.
