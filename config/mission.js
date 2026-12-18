@@ -158,14 +158,14 @@ export default {
   report: {
     title: '유엔 특별보고관 보고서 — 하시마(端島) 현지 방문 조사',
     fields: [
-      { key: 'facts', label: '1. 확인된 사실', section: 'Ⅰ', hint: '양측이 모두 인정한 사실을 연도와 함께, 출처와 같이 쓰세요.', required: true, max: 800 },
-      { key: 'modern', label: '2. 일본의 근대화와 하시마', section: 'Ⅱ', hint: '메이지 시기 근대화·석탄 산업과 하시마의 관계, 세계유산 시기(~1910)와 1940년대의 차이를 연결해 쓰세요.', required: true, max: 1000 },
+      { key: 'facts', label: '1. 확인된 사실', section: 'Ⅰ', hint: '양측이 모두 인정한 사실을 연도와 함께, 출처와 같이 쓰세요.', required: true, max: 1200 },
+      { key: 'modern', label: '2. 일본의 근대화와 하시마', section: 'Ⅱ', hint: '메이지 시기 근대화·석탄 산업과 하시마의 관계, 세계유산 시기(~1910)와 1940년대의 차이를 연결해 쓰세요.', required: true, max: 2000 },
       // 3-1: 여러 개 고르기(multi). 선택지는 config/standards.js — 당시 기준(ILO 제29호, 1930) / 오늘의 기준(세계인권선언, 1948)
       { key: 'rights', label: '3-1. 근거로 든 기준', section: 'Ⅲ', hint: '평가의 근거로 든 기준을 모두 고르세요. 당시 기준(ILO 강제노동협약, 1930)과 오늘의 기준(세계인권선언, 1948)을 구분해요.', multi: true, options: REPORT_OPTIONS, required: true },
-      { key: 'rightsEval', label: '3-2. 인권 기준으로 본 평가', section: 'Ⅲ', hint: '고른 기준과 장소 자료를 연결해 평가하세요. AI 가이드에게 물어서 확인한 것 1가지와 그 출처를 포함하세요.', required: true, max: 1000 },
+      { key: 'rightsEval', label: '3-2. 인권 기준으로 본 평가', section: 'Ⅲ', hint: '고른 기준과 장소 자료를 연결해 평가하세요. AI 가이드에게 물어서 확인한 것 1가지와 그 출처를 포함하세요.', required: true, max: 2000 },
       { key: 'divideTag', label: '4-1. 두 입장이 갈리는 지점', section: 'Ⅳ', tags: ['해석', '책임', '기억 방식'], required: true },
-      { key: 'divide', label: '4-1. 갈리는 지점 설명', section: 'Ⅳ', hint: '어느 장소에서, 두 AI 가이드의 설명이 어떻게 갈렸는지 쓰세요.', required: true, max: 1000 },
-      { key: 'judge', label: '4-2. 나의 판단과 분석', section: 'Ⅴ', hint: '근거를 들어 판단하세요. 가장 강한 근거 두 가지와 아직 약한 부분, 두 정부가 함께 받아들일 수 있고 피해자의 목소리가 빠지지 않는 방안까지 생각해 보세요.', required: true, max: 1200 },
+      { key: 'divide', label: '4-1. 갈리는 지점 설명', section: 'Ⅳ', hint: '어느 장소에서, 두 AI 가이드의 설명이 어떻게 갈렸는지 쓰세요.', required: true, max: 2000 },
+      { key: 'judge', label: '4-2. 나의 판단과 분석', section: 'Ⅴ', hint: '근거를 들어 판단하세요. 가장 강한 근거 두 가지와 아직 약한 부분, 두 정부가 함께 받아들일 수 있고 피해자의 목소리가 빠지지 않는 방안까지 생각해 보세요.', required: true, max: 2400 },
     ],
     // 미리보기·인쇄용 장 제목
     sections: { 'Ⅰ': '확인된 사실', 'Ⅱ': '일본의 근대화와 하시마', 'Ⅲ': '인권 기준으로 본 평가', 'Ⅳ': '두 입장이 갈리는 지점', 'Ⅴ': '판단과 분석' },

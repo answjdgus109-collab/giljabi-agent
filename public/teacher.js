@@ -10,7 +10,7 @@ const call = (path, opts = {}) => api(path, { ...opts, token: session.teacher })
 });
 
 const NUM = '①②③④⑤⑥⑦⑧⑨';
-const SIDE = { kr: '한국 측', jp: '일본 측' };
+const SIDE = { kr: 'AI 가이드 A · 한국 측', jp: 'AI 가이드 B · 일본 측' };
 const T = { selected: null, alertFlags: [] };
 
 function flagBadges(flags) {
@@ -84,12 +84,20 @@ async function openDetail(id, scroll = true) {
         el('h3', { text: '보고서' }),
         d.report ? el('article', { class: 'report-view' }, ...fieldsView(d.form, d.report.fields))
           : el('p', { class: 'empty', text: '아직 보고서를 쓰지 않았어요.' }),
-        submitted ? featureBox(id, d) : d.report && el('p', { class: 'hint', text: '제출된 보고서만 우수 보고서로 공유할 수 있어요.' })),
+        submitted ? featureBox(id, d) : d.report && el('p', { class: 'hint', text: '제출된 보고서만 우수 보고서로 공유할 수 있어요.' }),
+        el('h3', { text: '📝 생각 질문지' }),
+        thinkingView(d),
+        el('h3', { text: `🔍 AI 검토관의 질문 (${d.reviews?.length ?? 0})` }),
+        d.reviews?.length ? el('ol', { class: 'mini-list' }, ...d.reviews.map((r) => el('li', {},
+          el('p', { class: 'meta' }, fmtTime(r.time), r.mock && el('span', { class: 'badge', text: '데모' }),
+            r.replaced && el('span', { class: 'badge', text: '규칙 질문으로 바꿈' })),
+          el('ul', {}, ...r.questions.map((q) => el('li', { text: q }))))))
+          : el('p', { class: 'hint', text: '아직 검토관에게 보이지 않았어요.' })),
       el('div', {},
         el('h3', { text: '📝 보고관 수첩' }),
         el('ol', { class: 'mini-list' }, ...d.notes.map((n) => el('li', {},
           el('b', { text: names[n.id] }), el('p', { text: n.note || '(비어 있음)' })))),
-        el('h3', { text: `💬 해설자에게 한 질문 (${d.asks.length})` }),
+        el('h3', { text: `💬 AI 가이드에게 한 질문 (${d.asks.length})` }),
         d.asks.length ? el('ol', { class: 'mini-list asks' }, ...d.asks.map((a) => el('li', {},
           el('p', { class: 'meta' }, `${fmtTime(a.time)} · ${names[a.spot] ?? a.spot} · ${SIDE[a.side] ?? a.side}`,
             a.mock && el('span', { class: 'badge', text: '데모' }),
@@ -107,6 +115,22 @@ async function openDetail(id, scroll = true) {
   box.hidden = false;
   if (scroll) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
   document.querySelectorAll('#rows tr').forEach((tr) => tr.classList.toggle('selected', tr.querySelector('b')?.textContent === id));
+}
+
+// 생각 질문지 답(학생이 쓴 그대로). 빈 질문은 '—'
+function thinkingView(d) {
+  const form = d.thinkingForm;
+  if (!form) return null;
+  const answers = d.thinking ?? {};
+  const rows = form.questions.map((q) => {
+    const a = answers[q.no] ?? {};
+    const parts = q.parts.filter((p) => String(a[p.key] ?? '').trim());
+    return el('li', {},
+      el('p', { class: 'meta' }, `${q.no}번${q.star ? ' ★' : ''}`, a.savedAt && ` · ${fmtTime(a.savedAt)}`),
+      el('p', { class: 'hint', text: q.text }),
+      parts.length ? parts.map((p) => el('p', {}, el('b', { text: `${p.label}: ` }), a[p.key])) : el('p', { class: 'empty', text: '—' }));
+  });
+  return el('ol', { class: 'mini-list thinking' }, ...rows);
 }
 
 function featureBox(id, d) {

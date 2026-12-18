@@ -659,7 +659,90 @@ async function llmTests() {
   }
 }
 
-const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3 };
+
+// ── 📝 생각 질문지 · 📎 붙이기 · 🔍 AI 검토관 ──
+async function stage4() {
+  const { spots } = await import(pathToFileURL(join(REPO, 'config', 'spots.js')).href);
+  const { THINKING } = await import(pathToFileURL(join(REPO, 'config', 'thinking.js')).href);
+  const { buildPaste, mergeField, reportDocument, reportText } = await import(pathToFileURL(join(REPO, 'public', 'paste.js')).href);
+  const { parseReview, fallbackQuestions } = await import(pathToFileURL(join(REPO, 'lib', 'review.js')).href);
+  const config = (await import(pathToFileURL(join(REPO, 'config', 'mission.js')).href)).default;
+
+  // 붙이기 규칙(코드) — 원문 그대로, 빈 답 건너뛰기, 근거는 문단 끝
+  check('[4] 질문지 10문항 · ★ 1·5·7·9번', THINKING.questions.length === 10
+    && JSON.stringify(THINKING.questions.filter((q) => q.star).map((q) => q.no)) === '[1,5,7,9]');
+  const ans = {
+    1: { think: '  철도가 생겨 사람들이 먼 곳으로 일하러 갔다.\n줄바꿈도 그대로.  ', basis: '1차시 활동지' },
+    2: { think: '', basis: '' },
+    3: { think: '증언과 정부 설명이 달라 놀랐다.', basis: '' },
+    4: { think: '', basis: '관광 안내 자료' },
+    9: { judge: '두 정부 모두 2015년 약속을 기준으로 삼는다.', strong: '외무성 발언 원문, 2021 결정문', weak: '중국인 피해자 자료가 적다.' },
+  };
+  const pasted = buildPaste(THINKING, ans);
+  check('[4] 붙이기: 원문 그대로 + 근거는 (근거: …)', pasted.modern?.startsWith('철도가 생겨 사람들이 먼 곳으로 일하러 갔다.\n줄바꿈도 그대로. (근거: 1차시 활동지)'), JSON.stringify(pasted.modern));
+  check('[4] 붙이기: 빈 답(2번) 건너뛰고 근거만 있는 답은 (근거: …)만', pasted.modern?.split('\n\n').length === 2 && pasted.modern.endsWith('(근거: 관광 안내 자료)'), JSON.stringify(pasted.modern));
+  check('[4] 붙이기: 1. 확인된 사실 ← 3번, 질문 번호 넣지 않음', pasted.facts === '증언과 정부 설명이 달라 놀랐다.');
+  check('[4] 붙이기: 4-2 ← 9번(판단 → 강한 근거 → 약한 부분 순)', pasted.judge === `${ans[9].judge} ${ans[9].strong} ${ans[9].weak}`, JSON.stringify(pasted.judge));
+  check('[4] 붙이기: 답이 없는 칸은 만들지 않음(3-2·4-1)', !('rightsEval' in pasted) && !('divide' in pasted));
+  check('[4] 붙이기: 학생이 쓴 글자가 모두 그대로 들어감(글자 비교)', [ans[1].think.trim(), ans[3].think, ans[9].strong, ans[9].weak].every((t) => Object.values(pasted).some((v) => v.includes(t))));
+  check('[4] 덮어쓰기 / 뒤에 붙이기', mergeField('내 글', '붙인 글', 'replace') === '붙인 글' && mergeField('내 글', '붙인 글', 'append') === '내 글\n\n붙인 글' && mergeField('  ', '붙인 글', 'append') === '붙인 글');
+  const doc = reportDocument(config.report, { ...FULL_REPORT, facts: '첫 문단\n\n둘째 문단' });
+  check('[4] 미리보기: 장 Ⅰ~Ⅴ, 문단 번호 1.부터 이어짐', doc.map((x) => x.id).join('') === 'ⅠⅡⅢⅣⅤ' && doc[0].items.map((x) => x.n).join() === '1,2' && doc[1].items[0].n === 3);
+  const txt = reportText(config.report, FULL_REPORT);
+  check('[4] 복사 글: 칸 내용 + 고른 기준 이름, 별명 없음', txt.includes(FULL_REPORT.judge) && txt.includes('ILO 제2조') && txt.includes('본 보고서는 특별보고관이 직접 작성하였다.') && !txt.includes('4-1'));
+
+  // AI 검토관 응답 검사
+  const student = [FULL_REPORT.facts, FULL_REPORT.judge];
+  check('[4] 검토관: 질문 3개 이하만 통과', parseReview('- Ⅰ의 연도는 언제인가요?\n- Ⅴ의 근거는 몇 가지인가요?', student)?.length === 2
+    && parseReview('- a?\n- b?\n- c?\n- d?', student) === null);
+  check('[4] 검토관: 질문이 아닌 줄(대신 쓴 문단·칭찬) → 거절', parseReview('잘 썼어요.\n- Ⅰ은 언제인가요?', student) === null
+    && parseReview('- 이렇게 써 보세요: 정보센터에 증언을 전시해야 한다?', student) === null);
+  check('[4] 검토관: 학생 문장 15자 이상 그대로 옮기면 거절', parseReview(`- "${FULL_REPORT.judge.slice(0, 20)}"의 근거는 무엇인가요?`, student) === null);
+  check('[4] 검토관 기본 질문: 빈 칸을 장 번호와 함께 질문으로', fallbackQuestions({ facts: '강제 노역이 있었다' }).every((q) => /^[ⅠⅡⅢⅣⅤ]|^AI|^한국/.test(q) && /[?？]$/.test(q))
+    && fallbackQuestions({}).length === 3);
+
+  const s = await startServer({ port: 3991, password: PASSWORD });
+  try {
+    const A = (await s.post('/api/login/student', { nickname: '질문지보고관' })).json.token;
+    const g = await s.get('/api/thinking', A);
+    check('[4] 질문지 불러오기: 10문항 + 아직 시작 전', g.status === 200 && g.json.form.questions.length === 10 && g.json.started === false);
+    const s1 = await s.post('/api/thinking', { no: 1, answer: { think: '철도와 공장이 생겼다.', basis: '1차시 연표' } }, A);
+    check('[4] Ⅰ(1번)은 입장하면 바로 저장', s1.status === 200 && s1.json.saved.think === '철도와 공장이 생겼다.' && s1.json.saved.savedAt);
+    const s3 = await s.post('/api/thinking', { no: 3, answer: { think: '놀랐다' } }, A);
+    check('[4] Ⅱ~Ⅵ(3번)은 [조사 시작] 전 → 423', s3.status === 423);
+    await s.post('/api/start', {}, A);
+    const s3b = await s.post('/api/thinking', { no: 3, answer: { think: '증언과 정부 설명이 달라 놀랐다.', basis: '' } }, A);
+    check('[4] 조사 시작 뒤 3번 저장', s3b.status === 200 && s3b.json.saved.think === '증언과 정부 설명이 달라 놀랐다.');
+    const bad = await s.post('/api/thinking', { no: 99, answer: {} }, A);
+    check('[4] 없는 질문 번호 → 400', bad.status === 400);
+    const pii = await s.post('/api/thinking', { no: 6, answer: { think: '연락은 010-1234-5678', basis: '' } }, A);
+    check('[4] 질문지에 연락처 → 422(저장 안 함)', pii.status === 422 && pii.json.part === 'think');
+    const fam = await s.post('/api/thinking', { no: 6, answer: { think: '우리 할아버지가 징용 피해를 당했다', basis: '' } }, A);
+    check('[4] 질문지에 가족 피해사 → 422(수첩과 같은 필터)', fam.status === 422);
+    const g2 = await s.get('/api/thinking', A);
+    check('[4] 저장한 답만 남음(차단된 6번 없음)', g2.json.answers['1']?.think && g2.json.answers['3']?.think && !g2.json.answers['6']);
+
+    const early = await s.post('/api/report/review', { fields: FULL_REPORT }, A);
+    check('[4] 검토관: 5곳 완료 전 → 423', early.status === 423);
+    for (const sp of spots) {
+      for (const side of ['kr', 'jp']) await s.post('/api/spot/view', { spot: sp.id, side }, A);
+      await s.post('/api/spot/ask', { spot: sp.id, side: 'kr', question: '세계유산 등재와 어떤 관련이 있나요?' }, A);
+      await s.post('/api/spot/note', { spot: sp.id, text: '두 해설이 강조하는 시기가 달랐다.' }, A);
+      await s.post('/api/spot/complete', { spot: sp.id }, A);
+    }
+    const rv = await s.post('/api/report/review', { fields: { facts: '강제 노역이 있었다' } }, A);
+    check('[4] 검토관(데모): 질문 1~3개, 모두 물음표, 학생 문장 대신 쓰지 않음', rv.status === 200 && rv.json.mock === true
+      && rv.json.questions.length >= 1 && rv.json.questions.length <= 3 && rv.json.questions.every((q) => /[?？]$/.test(q)), JSON.stringify(rv.json));
+    const rvPii = await s.post('/api/report/review', { fields: { ...FULL_REPORT, judge: '연락은 010-1234-5678' } }, A);
+    check('[4] 검토관: 보고서에 연락처 → 422(AI에게 보내지 않음)', rvPii.status === 422);
+    const t = (await s.post('/api/login/teacher', { password: PASSWORD })).json.token;
+    const det = await s.get('/api/teacher/report?id=질문지보고관', t);
+    check('[4] 교사 상세: 질문지 답 + 검토관 질문 기록', det.status === 200 && det.json.thinking?.['1']?.think === '철도와 공장이 생겼다.'
+      && det.json.thinkingForm?.questions?.length === 10 && det.json.reviews?.length === 1 && det.json.reviews[0].questions.length >= 1, JSON.stringify(det.json?.reviews));
+  } finally { await s.stop(); }
+}
+
+const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3, 4: stage4 };
 try {
   for (const fn of Object.values(stages)) await fn();
 } catch (err) {

@@ -1,4 +1,5 @@
 import { api, session, $, el, fill, toast, fmtTime, noFlags } from './common.js';
+import { buildPaste, mergeField, reportDocument, reportText } from './paste.js';
 
 if (!session.token) location.replace('index.html');
 
@@ -198,8 +199,8 @@ $('#start').addEventListener('click', async () => {
 // 지도는 학생이 끌어서 둘러봅니다. 카메라가 스스로 움직이는 건 핀을 눌렀을 때와 해설자가 말할 때뿐입니다.
 const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false, asks: {}, askSide: 'kr', asking: false, view: 'photo' };
 const SIDE = {
-  kr: { flag: 'flag-kr.svg', title: 'AI 가이드 A · 한국 정부 입장', who: 'AI 가이드 A · 한국 정부 공식 입장', original: '📌 한국 측 원문' },
-  jp: { flag: 'flag-jp.svg', title: 'AI 가이드 B · 일본 정부 입장', who: 'AI 가이드 B · 일본 정부 공식 입장', original: '📌 일본 정부 원문 한 문장' },
+  kr: { flag: 'flag-kr.svg', title: '가이드 A · 한국 정부', who: 'AI 가이드 A · 한국 정부 공식 입장', original: '📌 한국 측 원문' },
+  jp: { flag: 'flag-jp.svg', title: '가이드 B · 일본 정부', who: 'AI 가이드 B · 일본 정부 공식 입장', original: '📌 일본 정부 원문 한 문장' },
 };
 const WIDE = matchMedia('(min-width: 900px)');
 const NARROW = matchMedia('(max-width: 760px)');
@@ -819,10 +820,15 @@ function fieldRow(x, value) {
           onchange: (e) => e.target.closest('.rf').classList.remove('missing') }),
         el('span', { text: `〔${t}〕` })))));
   }
-  const ta = el('textarea', { id, name: x.key, rows: x.max >= 800 ? 5 : x.max >= 600 ? 4 : 3, maxlength: x.max, lang: x.lang });
+  // maxlength 대신 글자 수 표시로 알림 — 질문지 답을 붙였을 때 글이 잘리지 않게
+  const ta = el('textarea', { id, name: x.key, rows: x.max >= 800 ? 5 : x.max >= 600 ? 4 : 3, lang: x.lang });
   ta.value = value;
   const count = el('span', { class: 'count', text: `${value.length}/${x.max}` });
-  ta.addEventListener('input', () => { count.textContent = `${ta.value.length}/${x.max}`; ta.closest('.rf').classList.remove('missing'); });
+  ta.addEventListener('input', () => {
+    count.textContent = `${ta.value.length}/${x.max}`;
+    count.classList.toggle('over', ta.value.length > x.max);
+    ta.closest('.rf').classList.remove('missing');
+  });
   return el('div', { class: 'rf', 'data-key': x.key },
     el('label', { for: id }, ...label),
     x.hint && el('p', { class: 'rf-hint', text: x.hint }),
@@ -835,9 +841,13 @@ function reportForm(d) {
     onsubmit: (e) => { e.preventDefault(); saveReportForm(true); } },
   el('p', { class: 'report-doc-title', text: d.form.title }),
   el('p', { class: 'notice', text: '✍️ 보고서는 특별보고관이 직접 씁니다. AI 가이드는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
+  el('div', { class: 'paste-row' },
+    el('button', { type: 'button', class: 'btn ghost', text: '📎 질문지 답 붙이기', onclick: pasteThinking }),
+    el('span', { class: 'hint', text: '📝 생각 질문지에 쓴 내 답을 정해진 칸에 그대로 옮겨요(AI가 고치지 않아요). 붙인 뒤 내 말로 다듬으세요.' })),
   ...d.form.fields.map((x) => fieldRow(x, vals[x.key] ?? '')),
   el('div', { class: 'report-actions' },
     el('button', { type: 'button', class: 'btn ghost', text: '💾 임시 저장', onclick: () => saveReportForm(false) }),
+    el('button', { type: 'button', class: 'btn ghost', text: '📄 보고서 미리보기 · 🔍 AI 검토관', onclick: () => openPreview(collectFields(), true) }),
     el('button', { type: 'submit', class: 'btn', text: '📤 선생님께 제출' })));
 }
 
@@ -847,6 +857,10 @@ function reportView(d) {
     el('p', { class: 'report-doc-title', text: d.form.title }),
     mine && el('p', { class: 'notice ok' }, `🏅 이 보고서가 「${mine.label}」로 전시실에 공유됐어요. `, el('a', { href: '#gallery', text: '전시실 보기 →' })),
     el('p', { class: 'hint', text: '제출한 보고서예요. 고치고 싶으면 선생님께 돌려받기를 요청하세요.' }),
+    el('div', { class: 'report-actions left' },
+      el('button', { type: 'button', class: 'btn', text: '📋 보고서 복사 (3차시 패들렛용)', onclick: () => copyReport(d.report.fields) }),
+      el('button', { type: 'button', class: 'btn ghost', text: '📄 보고서 미리보기 · 인쇄', onclick: () => openPreview(d.report.fields, false) })),
+    el('p', { class: 'hint', text: '복사한 글에는 내 별명이 들어가지 않아요. 패들렛에 익명으로 올리세요.' }),
     ...fieldsView(d.form, d.report.fields));
 }
 
@@ -885,6 +899,12 @@ function markMissing(keys) {
 
 async function saveReportForm(submit) {
   const fields = collectFields();
+  const over = R.data.form.fields.filter((x) => x.max && String(fields[x.key] ?? '').length > x.max);
+  if (over.length) {
+    toast(`글자 수를 넘은 칸이 있어요: ${over.map((x) => `${x.label}(${x.max}자)`).join(', ')}. 줄여서 다시 저장해 주세요.`, 'error');
+    markMissing(over.map((x) => x.key));
+    return;
+  }
   const isEmpty = (v) => (Array.isArray(v) ? !v.length : !String(v).trim());
   const empty = R.data.form.fields.filter((x) => x.required && isEmpty(fields[x.key])).map((x) => x.key);
   if (submit && !empty.length && !confirm('제출하면 선생님께 전달되고, 돌려받기 전까지 고칠 수 없어요. 제출할까요?')) return;
@@ -903,6 +923,184 @@ async function saveReportForm(submit) {
     } else if (err.status === 422 && err.data?.field) markMissing([err.data.field]);
   }
 }
+
+
+// ── 📎 질문지 답 붙이기 · 📄 미리보기 · 🔍 AI 검토관 · 📋 복사 ──
+// 붙이기·미리보기·복사 글은 public/paste.js 의 정해진 규칙(코드)으로 만듭니다. AI는 쓰지 않습니다.
+function askPasteMode(labels) {
+  const dlg = $('#paste-dialog');
+  $('#paste-msg').textContent = `${labels.map((l) => `「${l}」`).join(', ')}에 이미 쓴 내용이 있어요. 덮어쓸까요, 내가 쓴 글 뒤에 붙일까요?`;
+  return new Promise((resolve) => {
+    const done = (v) => { dlg.close(); resolve(v); };
+    $('#paste-replace').onclick = () => done('replace');
+    $('#paste-append').onclick = () => done('append');
+    $('#paste-cancel').onclick = () => done(null);
+    dlg.onclose = () => resolve(null);
+    dlg.showModal();
+  });
+}
+
+async function pasteThinking() {
+  let t;
+  try { t = await call('/api/thinking'); } catch (err) { toast(err.message, 'error'); return; }
+  const add = buildPaste(t.form, t.answers);
+  const keys = Object.keys(add).filter((k) => $(`#rf-${k}`));
+  if (!keys.length) { toast('붙일 질문지 답이 아직 없어요. 📝 생각 질문지를 먼저 써 보세요.'); return; }
+  const labelOf = (k) => R.data.form.fields.find((x) => x.key === k)?.label ?? k;
+  const filled = keys.filter((k) => $(`#rf-${k}`).value.trim());
+  const mode = filled.length ? await askPasteMode(filled.map(labelOf)) : 'replace';
+  if (!mode) return;
+  for (const k of keys) {
+    const ta = $(`#rf-${k}`);
+    ta.value = mergeField(ta.value, add[k], mode);
+    ta.dispatchEvent(new Event('input'));
+  }
+  toast(`📎 질문지 답을 ${keys.length}칸에 그대로 붙였어요. 이제 내 말로 다듬어 보세요.`, 'ok');
+  $(`#rf-${keys[0]}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+const PV = { dialog: $('#preview-dialog'), fields: null };
+function renderDoc(fields) {
+  const form = R.data.form;
+  const doc = reportDocument(form, fields);
+  fill($('#pv-doc'),
+    el('header', { class: 'pv-head' },
+      el('p', { class: 'pv-org', text: '유엔 인권이사회 · 특별보고관 보고서' }),
+      el('p', { class: 'pv-meta' }, el('span', { text: `문서번호 ${mission.code}-${session.id}` }), el('span', { text: new Date().toLocaleDateString('ko-KR') })),
+      el('h2', { class: 'pv-title', text: '하시마(端島) 현지 방문 보고서' }),
+      el('p', { class: 'pv-roleplay', text: '수업용 역할극 문서 · 본문은 특별보고관(학생)이 쓴 글 그대로입니다.' })),
+    ...doc.map((sec) => el('section', { class: 'pv-sec' },
+      el('h3', { text: `${sec.id}. ${sec.title}` }),
+      ...(sec.items.length ? sec.items : [{ kind: 'empty' }]).map((it) => (it.kind === 'para'
+        ? el('p', { class: 'pv-para' }, el('span', { class: 'pv-n', text: `${it.n}.` }), ' ', it.text)
+        : it.kind === 'empty' ? el('p', { class: 'pv-empty', text: '(아직 비어 있음)' })
+          : el('p', { class: 'pv-pick' }, el('b', { text: `${it.label}: ` }), it.values.length ? it.values.join(', ') : '—'))))),
+    el('p', { class: 'pv-sign', text: '본 보고서는 특별보고관이 직접 작성하였다.' }));
+}
+
+function openPreview(fields, canReview) {
+  PV.fields = fields;
+  renderDoc(fields);
+  $('#pv-review').hidden = !canReview;
+  $('#pv-review-box').hidden = true;
+  PV.dialog.showModal();
+  PV.dialog.scrollTop = 0;
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* http 주소에서는 막힐 수 있음 */ }
+  const ta = el('textarea', { class: 'copy-buf', readonly: true });
+  ta.value = text;
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+async function copyReport(fields) {
+  const ok = await copyText(reportText(R.data.form, fields));
+  toast(ok ? '📋 보고서를 복사했어요. 패들렛에 붙여 넣으세요. (별명은 들어가지 않아요)' : '복사가 막혔어요. 미리보기에서 글을 직접 선택해 복사해 주세요.', ok ? 'ok' : 'error');
+}
+
+async function reviewPreview() {
+  const box = $('#pv-review-box');
+  const btn = $('#pv-review');
+  btn.disabled = true;
+  box.hidden = false;
+  fill(box, el('p', { class: 'hint', text: '🔍 AI 검토관이 보고서를 읽는 중…' }));
+  try {
+    const r = await call('/api/report/review', { method: 'POST', body: { fields: PV.fields } });
+    fill(box,
+      el('p', { class: 'pv-rv-title' }, '🔍 AI 검토관의 질문 ',
+        r.mock && el('span', { class: 'badge demo', title: 'AI 키가 없거나 연결이 안 돼 정해진 규칙으로 만든 질문이에요', text: '데모' })),
+      el('ol', {}, ...r.questions.map((q) => el('li', { text: q }))),
+      el('p', { class: 'hint', text: '검토관은 질문만 해요. 고쳐 쓰는 건 특별보고관이 직접 해요. 판단이 옳은지 그른지는 정하지 않아요.' }));
+  } catch (err) {
+    fill(box, el('p', { class: 'notice', text: err.message }));
+  } finally { btn.disabled = false; }
+}
+
+$('#pv-close').addEventListener('click', () => PV.dialog.close());
+$('#pv-copy').addEventListener('click', () => copyReport(PV.fields));
+$('#pv-review').addEventListener('click', reviewPreview);
+$('#pv-print').addEventListener('click', () => {
+  document.body.classList.add('print-preview');
+  window.print();
+  setTimeout(() => document.body.classList.remove('print-preview'), 500);
+});
+PV.dialog.addEventListener('click', (e) => { if (e.target === PV.dialog) PV.dialog.close(); });
+
+// ── 📝 생각 질문지 — 입력 후 2초면 자동 저장. 수첩과 같은 안전 필터를 서버가 적용 ──
+const T = { data: null, timers: new Map() };
+
+function thinkQ(q, ans) {
+  return el('div', { class: `tq${q.star ? ' star' : ''}`, 'data-no': q.no },
+    el('p', { class: 'tq-text' }, el('b', { class: 'tq-no', text: String(q.no) }),
+      q.star && el('span', { class: 'tq-star', title: '꼭 쓰는 질문', text: '★ 필수' }), ' ', q.text),
+    ...q.parts.map((part) => {
+      const id = `tq-${q.no}-${part.key}`;
+      const ta = el('textarea', { id, rows: part.key === 'basis' || part.key === 'weak' ? 2 : 3, maxlength: T.data.form.maxPart, 'data-part': part.key });
+      ta.value = ans[part.key] ?? '';
+      ta.addEventListener('input', () => queueThink(q.no));
+      return el('div', { class: 'tq-part' }, el('label', { for: id, text: `• ${part.label}` }), ta);
+    }),
+    el('p', { class: 'tq-saved', id: `tq-saved-${q.no}`, text: ans.savedAt ? `💾 저장됨 ${fmtTime(ans.savedAt)}` : '' }));
+}
+
+async function renderThinking() {
+  try { T.data = await call('/api/thinking'); } catch (err) { toast(err.message, 'error'); return; }
+  const { form, answers, started } = T.data;
+  const byNo = new Map(form.questions.map((q) => [q.no, q]));
+  $('#think-intro').textContent = form.intro;
+  fill($('#think-body'), ...form.sections.map((sec) => {
+    const open = sec.open === 'login' || started;
+    return el('section', { class: `card think-sec${open ? '' : ' locked'}` },
+      el('h3', {}, sec.title, sec.report && el('small', { text: ` · ${sec.report}` })),
+      sec.note && el('p', { class: 'hint', text: sec.note }),
+      open ? sec.questions.map((no) => thinkQ(byNo.get(no), answers[no] ?? {}))
+        : el('p', { class: 'hint locked-msg', text: '🔒 지령서에서 [🚢 현지 방문 조사 시작]을 누르면 열려요.' }));
+  }));
+  updateThinkStatus();
+}
+
+function updateThinkStatus() {
+  const { form, answers } = T.data;
+  const filled = (q) => q.parts.some((p) => String(answers[q.no]?.[p.key] ?? '').trim());
+  const done = form.questions.filter(filled).length;
+  const left = form.questions.filter((q) => q.star && !filled(q)).map((q) => q.no);
+  const st = $('#think-status');
+  st.textContent = `${done}/${form.questions.length}문항 · ${left.length ? `★ ${left.join('·')}번 남음` : '★ 모두 씀'}`;
+  st.className = `badge${left.length ? '' : ' ok'}`;
+}
+
+function queueThink(no) {
+  clearTimeout(T.timers.get(no));
+  $(`#tq-saved-${no}`).textContent = '✏️ 입력 중…';
+  T.timers.set(no, setTimeout(() => saveThink(no), 2000));
+}
+
+async function saveThink(no) {
+  T.timers.delete(no);
+  const answer = {};
+  document.querySelectorAll(`.tq[data-no="${no}"] textarea`).forEach((ta) => { answer[ta.dataset.part] = ta.value; });
+  const line = $(`#tq-saved-${no}`);
+  try {
+    const r = await call('/api/thinking', { method: 'POST', body: { no, answer } });
+    T.data.answers[no] = r.saved;
+    if (line) { line.textContent = `💾 저장됨 ${fmtTime(r.saved.savedAt)}`; line.classList.remove('err'); }
+    updateThinkStatus();
+  } catch (err) {
+    if (line) { line.textContent = `⚠️ ${err.message}`; line.classList.add('err'); }
+    else toast(err.message, 'error');
+  }
+}
+
+// 다른 화면으로 가기 전에 저장 안 된 답을 바로 저장
+function flushThink() {
+  for (const [no, timer] of T.timers) { clearTimeout(timer); saveThink(no); }
+}
+window.addEventListener('beforeunload', flushThink);
 
 // ── 🏅 우수 보고서 전시실 — 교사가 고른 보고서(기본 익명). 15초마다 새로 확인 ──
 const G = { count: null, data: null };
@@ -930,8 +1128,9 @@ async function pollFeatured(show = false) {
 }
 setInterval(() => pollFeatured(), 15000);
 
-const VIEWS = ['brief', 'map', 'report', 'gallery'];
+const VIEWS = ['brief', 'map', 'think', 'report', 'gallery'];
 function route() {
+  flushThink();
   const hash = location.hash.slice(1);
   const view = VIEWS.includes(hash) ? hash : 'brief';
   for (const v of VIEWS) $(`#${v}`).hidden = v !== view;
@@ -940,6 +1139,7 @@ function route() {
   if (view === 'map') initMap().catch((err) => toast(err.message, 'error'));
   if (view === 'report') pollFeatured().finally(renderReport);
   if (view === 'gallery') pollFeatured(true);
+  if (view === 'think') renderThinking();
 }
 window.addEventListener('hashchange', route);
 route();

@@ -17,6 +17,7 @@
     <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span><span class="brand-short" aria-hidden="true">특별보고관 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
+    <a class="btn ghost small think-link" id="think-link" href="#think" title="생각 질문지">📝<span class="tl-text"> 생각 질문지</span><span class="tl-short"> 질문지</span></a>
     <button class="btn ghost small std-btn" id="std-open" type="button" title="국제 인권 기준 — 당시 기준과 오늘의 기준">📜<span class="std-text"> 인권 기준</span><span class="std-short"> 기준</span></button>
     <button class="btn ghost small bg-btn" id="bg-open" type="button" title="배경 다시 보기">📌<span class="bg-text"> 배경 다시 보기</span><span class="bg-short"> 배경</span></button>
     <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
@@ -158,13 +159,24 @@
     <div id="report-body"></div>
   </section>
 
+  <!-- 📝 생각 질문지: Ⅰ(1~2번)은 입장하면 바로, Ⅱ~Ⅵ(3~10번)은 [조사 시작] 뒤. 입력 후 2초면 자동 저장 -->
+  <section id="think" class="page-wrap" hidden aria-labelledby="think-title">
+    <div class="page-head">
+      <a class="btn ghost small" href="#map">← 조사 맵</a>
+      <h2 id="think-title">📝 생각 질문지</h2>
+      <span class="badge" id="think-status"></span>
+    </div>
+    <p class="page-lead" id="think-intro"></p>
+    <div id="think-body"></div>
+  </section>
+
   <!-- 🏅 우수 보고서 전시실: 교사가 고른 보고서를 익명으로 공유 -->
   <section id="gallery" class="page-wrap" hidden aria-labelledby="gallery-title">
     <div class="page-head">
       <a class="btn ghost small" href="#map">← 조사 맵</a>
       <h2 id="gallery-title">🏅 특별보고관 보고서 전시실</h2>
     </div>
-    <p class="page-lead">선생님이 고른 우수 보고서예요. 기본은 이름 없이 익명으로 공유돼요. 다른 특별보고관은 어떤 근거로 판단했는지 비교해 보세요.</p>
+    <p class="page-lead">선생님이 고른 우수 보고서예요. 3차시에는 패들렛에서 보고서 3편을 골라 의견을 달아요. 기본은 이름 없이 익명으로 공유돼요.</p>
     <div id="gallery-list" class="gallery-grid"></div>
   </section>
 
@@ -204,6 +216,32 @@
     <div class="bg-actions">
       <button class="btn" id="std-ok" type="button">확인</button>
     </div>
+  </dialog>
+
+  <!-- 📎 질문지 답 붙이기: 이미 쓴 칸이 있으면 덮어쓸지 뒤에 붙일지 먼저 묻습니다 -->
+  <dialog id="paste-dialog" class="bg-dialog paste-dialog" aria-labelledby="paste-title">
+    <div class="bg-inner">
+      <p class="bg-kicker">📎 질문지 답 붙이기</p>
+      <h2 class="bg-title" id="paste-title" tabindex="-1">이미 쓴 칸이 있어요</h2>
+      <p id="paste-msg"></p>
+    </div>
+    <div class="bg-actions">
+      <button class="btn ghost" id="paste-cancel" type="button">취소</button>
+      <button class="btn ghost" id="paste-append" type="button">뒤에 붙이기</button>
+      <button class="btn" id="paste-replace" type="button">덮어쓰기</button>
+    </div>
+  </dialog>
+
+  <!-- 📄 보고서 미리보기: 학생이 쓴 칸을 공식 문서 양식으로. 고정 문구만 코드가 넣고 본문은 학생 글 그대로 -->
+  <dialog id="preview-dialog" class="preview-dialog" aria-label="보고서 미리보기">
+    <div class="pv-tools">
+      <button class="btn ghost small" id="pv-print" type="button">🖨️ 인쇄 · PDF로 저장</button>
+      <button class="btn ghost small" id="pv-copy" type="button">📋 복사 (패들렛용)</button>
+      <button class="btn ghost small" id="pv-review" type="button">🔍 AI 검토관에게 보이기</button>
+      <button class="btn small" id="pv-close" type="button">닫기</button>
+    </div>
+    <div class="pv-review" id="pv-review-box" hidden></div>
+    <article class="pv-doc" id="pv-doc"></article>
   </dialog>
 
   <!-- 🎬 오프닝 영상: '조사 시작'을 누르면 화면 가득 재생. 자동재생이 막히면 ▶ 버튼, 언제든 건너뛰기·Esc. 영상 파일이 없으면 이 창 없이 바로 조사 맵 -->

@@ -9,11 +9,14 @@ import { randomUUID } from 'node:crypto';
 
 import config from './config/mission.js';
 import { STANDARDS, SUMMARY_NOTE } from './config/standards.js';
+import { THINKING } from './config/thinking.js';
+import { reportText } from './public/paste.js';
 import { spots, publicSpots, spotById, SOURCE_TYPES, STANCES, TESTIMONY_CARE, PANO_URL, ARTS_STORY_URL } from './config/spots.js';
 import { createStore } from './lib/store.js';
 import { createAuth } from './lib/auth.js';
 import { checkInput, checkOutput, maskPII, alertTypes } from './lib/safety.js';
-import { llmInfo } from './lib/llm.js';
+import { llmInfo, complete } from './lib/llm.js';
+import { reviewReport } from './lib/review.js';
 import { askGuide } from './lib/guide.js';
 
 try { process.loadEnvFile(); } catch { /* .env 없으면 데모 모드 */ }
@@ -306,6 +309,8 @@ function teacherReport(req, res, query) {
   send(res, 200, {
     student: teacherRow(p), form: config.report, report: reportOf(id) ?? null, notes: reportNotes(p),
     asks: events.filter((e) => e.role === 'ask').slice(-60),
+    reviews: events.filter((e) => e.role === 'review' && e.questions).slice(-10),
+    thinking: p.thinking ?? {}, thinkingForm: THINKING,
     alerts: events.filter((e) => e.blocked || e.flags?.length).slice(-30),
     featured: allFeatured().find((f) => f.id === id) ?? null,
   });
@@ -342,6 +347,88 @@ async function teacherFeature(req, res, action) {
   });
   logEvent({ who: 'teacher', role: 'feature', target: id, anonymous });
   send(res, 200, { featured: allFeatured().find((f) => f.id === id) });
+}
+
+
+// ── 📝 생각 질문지 ─────────────────────────────────────
+// progress.json 의 p.thinking = { [번호]: { 칸key: 글, savedAt } }. Ⅰ은 입장하면 바로, 나머지는 [조사 시작] 뒤에 씁니다.
+const questionOf = (no) => THINKING.questions.find((q) => q.no === no);
+const sectionOf = (no) => THINKING.sections.find((sec) => sec.questions.includes(no));
+const thinkingOpen = (p, no) => sectionOf(no)?.open === 'login' || Boolean(p?.startedAt);
+
+function getThinking(req, res) {
+  const user = requireRole(req, 'student');
+  const p = progressOf(user.id);
+  send(res, 200, { form: THINKING, answers: p.thinking ?? {}, started: Boolean(p.startedAt) });
+}
+
+async function saveThinking(req, res) {
+  const user = requireRole(req, 'student');
+  const body = await readJson(req);
+  const q = questionOf(Number(body.no));
+  if (!q) throw fail(400, '없는 질문입니다.');
+  if (!thinkingOpen(progressOf(user.id), q.no))
+    return send(res, 423, { error: '이 질문은 [현지 방문 조사 시작]을 누른 뒤에 열려요.' });
+  const answer = {};
+  const flags = [];
+  for (const part of q.parts) {
+    const text = cleanText(body.answer?.[part.key], THINKING.maxPart);
+    if (text) {
+      const check = checkInput(text, config);
+      if (check.blocked) {
+        await addFlags(user.id, check.flags);
+        logEvent({ who: user.id, role: 'thinking', no: q.no, part: part.key, flags: check.flags, blocked: true,
+          text: check.redact ? '[민감 정보라 기록하지 않음]' : maskPII(text) });
+        return send(res, 422, { part: part.key, flags: check.flags,
+          error: `${q.no}번 「${part.label}」 — ${check.message.replace('AI에게 보내지 않았어요', '저장하지 않았어요')}` });
+      }
+      flags.push(...check.flags.filter((x) => x !== '정답 요청'));
+    }
+    answer[part.key] = text;
+  }
+  await updateProgress(user.id, (p) => { p.thinking ??= {}; p.thinking[q.no] = { ...answer, savedAt: now() }; p.lastSeen = now(); });
+  await addFlags(user.id, flags);
+  if (flags.length) logEvent({ who: user.id, role: 'thinking', no: q.no, flags });
+  send(res, 200, { no: q.no, saved: progressOf(user.id).thinking[q.no] });
+}
+
+// ── 🔍 AI 검토관 — 보고서를 읽고 빈 곳·약한 곳을 '질문으로만' 짚습니다(최대 3개). 고쳐 쓰거나 대신 쓰지 않습니다. ──
+const lastReview = new Map();
+async function reviewAction(req, res) {
+  const user = requireRole(req, 'student');
+  const body = await readJson(req);
+  const me = summary(progressOf(user.id));
+  if (!me.reportUnlocked) return send(res, 423, { error: '다섯 장소를 모두 조사해야 보고서를 검토받을 수 있어요.' });
+  if (llmInfo().mode === 'live') {
+    const wait = ASK_GAP_MS * 2 - (Date.now() - (lastReview.get(user.id) ?? 0));
+    if (wait > 0) return send(res, 429, { error: `잠깐만요. ${Math.ceil(wait / 1000)}초 뒤에 다시 보여 주세요.` });
+    lastReview.set(user.id, Date.now());
+  }
+  const fields = {};
+  for (const f of config.report.fields) {
+    const raw = body.fields?.[f.key];
+    fields[f.key] = f.multi ? (Array.isArray(raw) ? f.options.map((o) => o.id).filter((id) => raw.includes(id)) : [])
+      : f.tags ? (f.tags.includes(raw) ? raw : '') : cleanText(raw, f.max);
+  }
+  const text = reportText(config.report, fields);
+  const check = checkInput(text, config);
+  if (check.blocked) {
+    await addFlags(user.id, check.flags);
+    logEvent({ who: user.id, role: 'review', flags: check.flags, blocked: true });
+    return send(res, 422, { error: check.message.replace('AI에게 보내지 않았어요', 'AI 검토관에게 보내지 않았어요'), flags: check.flags });
+  }
+  const r = await reviewReport({ form: config.report, fields, text, complete });
+  const outFlags = [];
+  const questions = r.questions.map((q) => {
+    const out = checkOutput(q, config);
+    if (out.blocked) outFlags.push(...out.flags);
+    return out.blocked ? null : q;
+  }).filter(Boolean);
+  const final = questions.length ? questions : r.fallback;
+  await addFlags(user.id, outFlags);
+  logEvent({ who: user.id, role: 'review', questions: final, mock: r.mock, replaced: r.replaced, flags: outFlags,
+    ...(r.error ? { error: r.error } : {}) });
+  send(res, 200, { questions: final, mock: r.mock, replaced: r.replaced });
 }
 
 // ── 입장 ─────────────────────────────────────────────
@@ -481,6 +568,9 @@ const server = http.createServer(async (req, res) => {
       case 'GET /api/report': return getReport(req, res);
       case 'POST /api/report': return await saveReport(req, res);
       case 'GET /api/featured': return getFeatured(req, res);
+      case 'GET /api/thinking': return getThinking(req, res);
+      case 'POST /api/thinking': return await saveThinking(req, res);
+      case 'POST /api/report/review': return await reviewAction(req, res);
       case 'GET /api/teacher/students': {
         requireRole(req, 'teacher');
         const list = Object.values(allProgress()).map(teacherRow).sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
