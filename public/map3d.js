@@ -320,7 +320,7 @@ export function createMap({ container, layer, spots, onPin }) {
     el.style.visibility = off ? 'hidden' : '';
     if (!off) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
-  // 위 바와 아래 시트 사이 빈 곳이 좁으면 말풍선은 숨기고 이름표만 (같은 글이 시트에 바로 보임)
+  // 위 바와 아래 시트 사이 빈 곳이 좁으면 말풍선을 작게(2줄) 줄여 해설자 몸·이름표가 보이게
   const compact = (h) => h - inset.bottom - inset.top < 400;
   function updateLabels() {
     const w = container.clientWidth; const h = container.clientHeight;

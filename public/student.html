@@ -14,6 +14,7 @@
     <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">UN 인권조사단 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
+    <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
     <button class="btn ghost small" id="logout" type="button">나가기</button>
   </header>
 
@@ -84,27 +85,27 @@
     <div id="labels" class="labels" aria-live="polite"></div>
 
     <div class="hud">
-      <div class="hud-top">
-        <div class="place">
-          <b id="place-ja" lang="ja">端島 · 軍艦島</b>
-          <small id="place-ko">섬 전체 — 조사할 장소를 고르세요</small>
+      <div class="hud-bar">
+        <div class="hud-row main">
+          <div class="place">
+            <b id="place-ja" lang="ja">端島 · 軍艦島</b>
+            <small id="place-ko">섬 전체 — 조사할 장소를 고르세요</small>
+          </div>
+          <div class="prog" aria-label="조사 진행률">
+            <span id="prog-text">조사 0/5</span>
+            <span class="bar"><i id="prog-bar"></i></span>
+          </div>
+          <button class="btn small" id="report-btn" type="button" disabled>📁 보고서 🔒</button>
         </div>
-        <div class="prog" aria-label="조사 진행률">
-          <span id="prog-text">조사 0/5</span>
-          <span class="bar"><i id="prog-bar"></i></span>
+        <div class="hud-row nav">
+          <button class="btn small overview-btn" id="overview-btn" type="button" aria-pressed="true" title="섬 전체 보기">🗺️<span class="ov-text"> 섬 전체</span></button>
+          <ol id="chips" class="chips" aria-label="조사 장소"></ol>
+          <span class="rots">
+            <button class="rot" id="rot-left" type="button" aria-label="왼쪽으로 돌기" title="왼쪽으로 돌기 (←)">◀</button>
+            <button class="rot" id="rot-right" type="button" aria-label="오른쪽으로 돌기" title="오른쪽으로 돌기 (→)">▶</button>
+          </span>
         </div>
-        <button class="btn small" id="report-btn" type="button" disabled>📁 보고서 🔒</button>
       </div>
-      <div class="hud-row">
-        <button class="btn small overview-btn" id="overview-btn" type="button" hidden>🗺️ 섬 전체 보기</button>
-        <ol id="chips" class="chips" aria-label="조사 장소"></ol>
-      </div>
-    </div>
-
-    <div class="hud-bottom">
-      <button class="rot" id="rot-left" type="button" aria-label="왼쪽으로 돌기">◀</button>
-      <p class="hint" id="hint" aria-live="polite"></p>
-      <button class="rot" id="rot-right" type="button" aria-label="오른쪽으로 돌기">▶</button>
     </div>
 
     <div id="fallback" class="fallback" hidden>
@@ -119,6 +120,26 @@
       </div>
       <div class="sheet-body" id="sheet-body"></div>
     </aside>
+  </section>
+
+  <!-- ④ 조사 보고서: 학생이 직접 씀 (AI 가 대신 쓰지 않음) -->
+  <section id="report" class="page-wrap" hidden aria-labelledby="report-title">
+    <div class="page-head">
+      <a class="btn ghost small" href="#map">← 조사 맵</a>
+      <h2 id="report-title">📁 조사 보고서 <small lang="ja">調査報告書</small></h2>
+      <span class="badge" id="report-status"></span>
+    </div>
+    <div id="report-body"></div>
+  </section>
+
+  <!-- 🏅 우수 보고서 전시실: 교사가 고른 보고서를 익명으로 공유 -->
+  <section id="gallery" class="page-wrap" hidden aria-labelledby="gallery-title">
+    <div class="page-head">
+      <a class="btn ghost small" href="#map">← 조사 맵</a>
+      <h2 id="gallery-title">🏅 조사 보고서 전시실</h2>
+    </div>
+    <p class="page-lead">선생님이 고른 우수 보고서예요. 기본은 이름 없이 익명으로 공유돼요. 다른 조사관은 어떤 근거로 판단했는지 비교해 보세요.</p>
+    <div id="gallery-list" class="gallery-grid"></div>
   </section>
 
   <script type="module" src="student.js"></script>

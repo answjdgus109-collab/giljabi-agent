@@ -1,4 +1,4 @@
-import { api, session, $, el, toast, fmtTime } from './common.js';
+import { api, session, $, el, fill, toast, fmtTime } from './common.js';
 
 if (!session.token) location.replace('index.html');
 
@@ -71,7 +71,7 @@ $('#start').addEventListener('click', async () => {
 
 // ── ③ 조사 맵 ───────────────────────────────────────────
 // 지도는 학생이 끌어서 둘러봅니다. 카메라가 스스로 움직이는 건 핀을 눌렀을 때와 해설자가 말할 때뿐입니다.
-const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false };
+const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false, asks: {}, askSide: 'kr', asking: false };
 const SIDE = {
   kr: { flag: 'flag-kr.svg', title: '한국 정부 입장 해설', who: '한국 측 공식 입장 해설자', original: '📌 한국 측 원문' },
   jp: { flag: 'flag-jp.svg', title: '일본 정부 입장 해설', who: '일본 측 공식 입장 해설자', original: '📌 일본 정부 원문 한 문장' },
@@ -82,12 +82,12 @@ const spotOf = (id) => M.data.spots.find((s) => s.id === id);
 const stateOf = (id) => M.data.progress[id] ?? {};
 const doneIds = () => M.data.spots.filter((s) => stateOf(s.id).done).map((s) => s.id);
 
+// 조사 완료 조건(서버와 같음): 두 해설 듣기 + 수첩 1줄
 function missingOf(st) {
   return [
-    !st.kr && '한국 측 해설 듣기',
-    !st.jp && '일본 측 해설 듣기',
-    !st.mission?.correct && '🗾 일본어 미션',
-    !st.note?.trim() && '📝 수첩 1줄 이상',
+    !st.kr && '🇰🇷 해설 듣기',
+    !st.jp && '🇯🇵 해설 듣기',
+    !st.note?.trim() && '📝 수첩 1줄',
   ].filter(Boolean);
 }
 
@@ -101,7 +101,7 @@ async function initMap() {
     } catch (err) { console.warn('3D 지도를 불러오지 못해 목록으로 보여 줍니다.', err); }
     M.fallback = !M.map;
     $('#map').classList.toggle('no-3d', M.fallback);
-    renderProgress(); setPlace(); setHint();
+    renderProgress(); setPlace();
   })().catch((err) => { M.ready = null; throw err; });
   return M.ready;
 }
@@ -112,7 +112,7 @@ function renderProgress() {
   $('#prog-bar').style.width = `${(me.done / me.total) * 100}%`;
   const btn = $('#report-btn');
   btn.disabled = !me.reportUnlocked;
-  btn.textContent = me.reportUnlocked ? '📁 보고서 쓰기' : '📁 보고서 🔒';
+  btn.textContent = !me.reportUnlocked ? '📁 보고서 🔒' : me.report === 'submitted' ? '📁 보고서 ✓' : '📁 보고서 쓰기';
   btn.title = me.reportUnlocked ? '' : `${me.total}곳을 모두 조사하면 열려요`;
   renderChips();
   M.map?.setDone(doneIds());
@@ -141,28 +141,21 @@ function renderFallback() {
   }, el('b', { text: stateOf(s.id).done ? '✓' : num(s.id) }), el('span', { lang: 'ja', text: s.ja }), el('small', { text: s.ko }))));
 }
 
+// 위 바 하나에 '지금 어디 · 다음에 할 일'을 함께 보여 줍니다. (장소 안의 할 일은 패널의 ①②③ 단계 표시)
 function setPlace() {
   const s = M.current && spotOf(M.current);
   $('#place-ja').textContent = s ? `${num(s.id)} ${s.ja}` : '端島 · 軍艦島';
-  $('#place-ko').textContent = s ? s.ko : '섬 전체 — 조사할 장소를 고르세요';
-  $('#overview-btn').hidden = !s;
-}
-
-// 화면 아래 '다음에 할 일' 한 줄
-function setHint() {
-  let text;
-  if (M.current == null) {
-    const next = M.data.spots.find((s) => !stateOf(s.id).done);
-    text = next
-      ? `${M.fallback ? '목록에서' : '끌어서 360° 둘러보고, 번호 핀을 눌러'} ${num(next.id)} 「${next.ja}」부터 조사해 보세요.`
-      : '다섯 곳 조사를 모두 마쳤어요. 📁 보고서를 쓸 차례예요.';
-  } else {
-    const st = stateOf(M.current);
-    const miss = missingOf(st);
-    text = st.done ? '조사 완료! 🗺️ 섬 전체 보기에서 다음 장소로 가세요.'
-      : miss.length ? `다음 할 일: ${miss[0]}` : '조건을 모두 채웠어요. [✅ 조사 완료]를 누르세요.';
+  let ko;
+  if (s) ko = s.ko;
+  else {
+    const next = M.data.spots.find((x) => !stateOf(x.id).done);
+    ko = next ? `${M.fallback ? '목록에서' : '끌어서 둘러보고 핀을 눌러'} ${num(next.id)} ${next.ja}부터 조사하세요`
+      : '다섯 곳 조사 완료 — 📁 보고서를 쓸 차례예요';
   }
-  $('#hint').textContent = text;
+  $('#place-ko').textContent = ko;
+  const ov = $('#overview-btn');
+  ov.classList.toggle('active', !s);
+  ov.setAttribute('aria-pressed', String(!s));
 }
 
 function openSpot(id) {
@@ -171,14 +164,15 @@ function openSpot(id) {
   M.current = id;
   M.dirty = false;
   M.map?.flyTo(id);
-  setPlace(); renderChips(); renderSheet(s); setHint();
+  setPlace(); renderChips(); renderSheet(s);
 }
 
 function closeSpot() {
+  if (M.current == null) return;
   M.current = null;
   $('#sheet').hidden = true;
   M.map?.overview();
-  setPlace(); renderChips(); setHint(); updateInset();
+  setPlace(); renderChips(); updateInset();
 }
 
 // 넓은 화면은 오른쪽 패널, 좁은 화면은 아래 카드. 가려지는 만큼 3D 화면 중심을 옮깁니다.
@@ -194,6 +188,10 @@ function updateInset() {
   const top = hud ? Math.round(hud.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) : 0;
   wrap.style.setProperty('--inset-r', `${right}px`);
   wrap.style.setProperty('--inset-b', `${bottom}px`);
+  // 알림(토스트)은 위 바 바로 아래, 패널을 피한 3D 화면 가운데에 뜹니다(다른 안내를 가리지 않게).
+  const root = document.documentElement.style;
+  if (hud) root.setProperty('--toast-top', `${Math.round(hud.getBoundingClientRect().bottom + 10)}px`);
+  root.setProperty('--toast-shift', `${Math.round(right / 2)}px`);
   M.map?.setInset({ top, right, bottom });
 }
 new ResizeObserver(updateInset).observe($('#sheet'));
@@ -209,13 +207,17 @@ function setCollapsed(collapsed) {
 }
 
 // ── 장소 패널 ──
+// 한 장소의 흐름: ① 두 해설 듣기 → ② (선택) 해설자에게 질문 → ③ 수첩 한 줄 쓰고 조사 완료
+// 공통 확인 사실·원문·자료 카드·제3자 자료는 맨 아래 '근거 자료 보기' 하나에 접어 둡니다.
 const quoteBlock = (text, lang, meaning) => el('blockquote', { class: 'quote' },
   el('p', { class: 'orig', lang, text }),
   meaning && el('p', { class: 'meaning', text: `뜻: ${meaning}` }));
 
+const typeOf = (t) => M.data.types[t] ?? { icon: '📄', label: '자료' };
+
 // 자료 카드 '세부 정보': 자료명 / 만든 곳 / 날짜 / 유형 / 누구의 입장 / 원문 링크
 function sourceMeta(c, side) {
-  const t = M.data.types[c.type] ?? { icon: '📄', label: '자료' };
+  const t = typeOf(c.type);
   const altLabel = c.alt?.includes('/ko/') ? '한국어판 ↗' : '관련 페이지 ↗';
   return el('details', { class: 'src-meta' },
     el('summary', {}, `${t.icon} 세부 정보 `, c.check === 'snippet' && el('span', { class: 'badge warn', text: '원문 재확인 필요' })),
@@ -230,7 +232,7 @@ function sourceMeta(c, side) {
 }
 
 function sourceCard(c, side) {
-  const t = M.data.types[c.type] ?? { icon: '📄', label: '자료' };
+  const t = typeOf(c.type);
   return el('article', { class: `src-card ${side}${c.care ? ' testimony' : ''}` },
     c.care && el('p', { class: 'care', role: 'note', text: `💬 ${M.data.care}` }),
     el('p', { class: 'src-line' }, el('span', { class: 'type', text: `${t.icon} ${t.label}` }), ' · ', c.org),
@@ -240,104 +242,138 @@ function sourceCard(c, side) {
     sourceMeta(c, side));
 }
 
-function checklist(s) {
+// 패널 맨 위 단계 표시 (예전의 화면 아래 '다음 할 일' 바를 대신함)
+function steps(s) {
   const st = stateOf(s.id);
-  const items = [['한국 측 해설', st.kr], ['일본 측 해설', st.jp], ['🗾 미션', st.mission?.correct], ['📝 수첩', st.note?.trim()]];
-  return el('ul', { class: 'checklist', id: 'checklist', 'aria-label': '조사 완료 조건' },
-    ...items.map(([label, ok]) => el('li', { class: ok ? 'ok' : '', text: `${ok ? '✓' : '○'} ${label}` })),
-    st.done && el('li', { class: 'ok done', text: '✅ 조사 완료' }));
-}
-
-function missionBox(s) {
-  const m = s.mission;
-  const st = stateOf(s.id);
-  const solved = Boolean(st.mission?.correct);
-  const result = el('p', { class: 'mission-result', 'aria-live': 'polite', text: solved ? '✓ 정답! 현장 표지를 읽었어요.' : '' });
-  const box = el('section', { class: `box mission${solved ? ' solved' : ''}` },
-    el('h3', {}, '🗾 일본어 현장 미션 ', el('small', { lang: 'ja', text: '現地ミッション' })),
-    el('p', { class: 'clue', lang: 'ja', text: m.ja }),
-    el('p', { class: 'clue-ko', text: m.ko }),
-    el('div', { class: 'choices', role: 'group', 'aria-label': '보기' }, ...m.choices.map((c, i) => {
-      const [ja, ko] = c.split(' — ');
-      return el('button', {
-        type: 'button', class: `choice${solved && st.mission.choice === i ? ' right' : ''}`, disabled: solved,
-        onclick: (e) => answer(s, i, e.currentTarget, box),
-      }, el('b', { lang: 'ja', text: ja }), ko && el('span', { class: 'm', text: ko }));
-    })),
-    result);
-  return box;
-}
-
-async function answer(s, i, btn, box) {
-  try {
-    const r = await call('/api/spot/mission', { method: 'POST', body: { spot: s.id, choice: i } });
-    const result = box.querySelector('.mission-result');
-    if (r.correct) {
-      box.classList.add('solved');
-      box.querySelectorAll('.choice').forEach((b) => { b.disabled = true; });
-      btn.classList.add('right');
-      result.textContent = '✓ 정답! 현장 표지를 읽었어요.';
-    } else {
-      btn.classList.add('wrong');
-      btn.disabled = true;
-      result.textContent = `💡 다시 생각해 보세요. ${r.hint ?? ''}`;
-    }
-    applyResult(s.id, r);
-  } catch (err) { toast(err.message, 'error'); }
-}
-
-function factBox(s) {
-  const f = s.fact;
-  return el('section', { class: 'box fact' },
-    el('h3', { text: '✅ 공통 확인 사실' }),
-    el('p', { text: f.text }),
-    f.quote && quoteBlock(f.quote, f.lang, f.meaning),
-    sourceMeta(f.source, 'fact'));
+  const heard = [st.kr, st.jp].filter(Boolean).length;
+  const items = [
+    { n: '①', text: `두 해설 듣기 ${heard}/2`, ok: heard === 2 },
+    { n: '②', text: st.asks ? `질문 ${st.asks}번` : '궁금하면 질문 (선택)', ok: st.asks > 0, optional: true },
+    { n: '③', text: st.done ? '조사 완료' : '수첩 한 줄 → 조사 완료', ok: Boolean(st.done) },
+  ];
+  const cur = st.done ? -1 : heard < 2 ? 0 : 2;
+  return el('ol', { class: 'steps', id: 'steps', 'aria-label': '이 장소에서 할 일' },
+    ...items.map((x, i) => el('li', {
+      class: [x.ok && 'ok', i === cur && 'now', x.optional && 'opt'].filter(Boolean).join(' '),
+      'aria-current': i === cur ? 'step' : null,
+    }, el('b', { text: x.ok ? '✓' : x.n }), el('span', { text: x.text }))));
 }
 
 function sideBox(s, side) {
   const info = SIDE[side];
-  const d = s[side];
   const heard = Boolean(stateOf(s.id)[side]);
-  const content = el('div', { class: 'side-content', hidden: !heard },
-    el('p', { class: 'lead', text: d.lead }),
-    d.original && el('div', { class: 'original' },
-      el('p', { class: 'label', text: info.original }),
-      quoteBlock(d.original.ja, 'ja', d.original.meaning),
-      sourceMeta(d.original.source, side)),
-    ...d.sources.map((c) => sourceCard(c, side)),
-    el('form', { class: 'ask', onsubmit: (e) => e.preventDefault() },
-      el('input', { type: 'text', disabled: true, placeholder: '해설자에게 질문하기 — 3단계에서 연결', 'aria-label': `${info.who}에게 질문 (3단계에서 연결)` }),
-      el('button', { class: 'btn small', type: 'submit', disabled: true, text: '질문' })));
-  const btn = el('button', { type: 'button', class: `btn listen ${side}`, onclick: () => listen(s, side, btn, content),
-    text: heard ? '🔊 다시 듣기' : '🔊 해설 듣기' });
-  return el('section', { class: `box side ${side}` },
+  const lead = el('p', { class: 'lead', hidden: !heard, text: s[side].lead });
+  const btn = el('button', { type: 'button', class: `btn listen ${side}`, text: heard ? '🔊 다시 듣기' : '🔊 해설 듣기',
+    onclick: () => listen(s, side, btn, lead) });
+  return el('section', { class: `box side ${side}${heard ? ' heard' : ''}` },
     el('h3', {}, el('img', { class: 'flag', src: info.flag, alt: '' }), info.title),
-    btn, content);
+    btn, lead);
 }
 
-async function listen(s, side, btn, content) {
-  content.hidden = false;
+async function listen(s, side, btn, lead) {
+  lead.hidden = false;
   btn.textContent = '🔊 다시 듣기';
+  btn.closest('.side')?.classList.add('heard');
   M.map?.say(side, s[side].lead);
   if (stateOf(s.id)[side]) return;
   try { applyResult(s.id, await call('/api/spot/view', { method: 'POST', body: { spot: s.id, side } })); }
   catch (err) { toast(err.message, 'error'); }
 }
 
+// ② AI 해설자에게 질문: 그 장소·그 측 자료 카드만 근거로 답하고 출처를 붙입니다(서버 lib/guide.js).
+const SAMPLES = ['강제 동원은 어떻게 설명하나요?', '세계유산 등재와 어떤 관련이 있나요?', '어느 쪽이 맞아요?'];
+
+// 말풍선에는 짧게: 출처 번호·안내 문구를 빼고 앞부분만
+function bubbleText(answer) {
+  const t = answer.replace(/^\(실제 피해자[^)]*\)\s*/, '').replace(/^.*?해설자(로서 자료 카드로만 답할게요|예요)\.\s*/, '')
+    .replace(/\[\d+\]/g, '').replace(/•\s*/g, '').replace(/\s*\n\s*/g, ' ').trim();
+  return t.length > 110 ? `${t.slice(0, 109)}…` : t;
+}
+
+function sourceChip(c) {
+  const t = typeOf(c.type);
+  return el('li', {}, el('a', { href: c.url, target: '_blank', rel: 'noopener', title: `${c.title} (${c.date}) — ${c.role}`,
+    text: `[${c.n}] ${t.icon} ${c.org}` }));
+}
+
+function qaItem(x) {
+  const info = SIDE[x.side];
+  return el('li', { class: `qa ${x.side}` },
+    el('p', { class: 'q' }, el('b', { text: '🕵️ 나 → ' }), el('img', { class: 'flag', src: info.flag, alt: '' }), ' ', x.q),
+    el('div', { class: `a${x.pending ? ' pending' : ''}${x.kind === 'blocked' ? ' blocked' : ''}` },
+      el('p', { class: 'who' }, info.who,
+        x.mock && el('span', { class: 'badge demo', title: 'AI 키가 없어 자료 카드 문장을 골라 답하는 데모 모드예요', text: '데모' }),
+        x.kind === 'deflect' && el('span', { class: 'badge', text: '판단은 조사관에게' })),
+      el('p', { class: 'text', text: x.pending ? '자료 카드를 찾는 중…' : x.answer }),
+      x.sources?.length > 0 && el('ul', { class: 'cite', 'aria-label': '근거로 쓴 자료' }, ...x.sources.map(sourceChip))));
+}
+
+function askBox(s) {
+  M.asks[s.id] ??= [];
+  const input = el('input', { type: 'text', id: 'ask-input', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send',
+    placeholder: '예: 이 장소에서 강제 동원은 어떻게 설명하나요?', 'aria-label': '해설자에게 질문' });
+  const form = el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); ask(s, input.value, form); } },
+    input, el('button', { class: 'btn small', type: 'submit', text: '질문' }));
+  const segs = ['kr', 'jp'].map((side) => el('button', {
+    type: 'button', class: `seg ${side}`, 'data-side': side, 'aria-pressed': String(M.askSide === side),
+    onclick: () => { M.askSide = side; segs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === side))); },
+  }, el('img', { class: 'flag', src: SIDE[side].flag, alt: '' }), side === 'kr' ? '한국 측에게' : '일본 측에게'));
+  return el('section', { class: 'box ask-box' },
+    el('h3', {}, '💬 ② 해설자에게 질문 ', el('small', { text: '선택 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
+    el('div', { class: 'seg-group', role: 'group', 'aria-label': '누구에게 물을까요?' }, ...segs),
+    el('div', { class: 'samples', 'aria-label': '질문 예시' },
+      ...SAMPLES.map((q) => el('button', { type: 'button', class: 'sample', text: q, onclick: () => ask(s, q, form) }))),
+    form,
+    el('ol', { class: 'qa-log', id: 'qa-log', 'aria-live': 'polite' }, ...M.asks[s.id].map(qaItem)),
+    el('p', { class: 'hint', text: '해설자는 누가 옳은지 판정하지 않아요. 답이 이상하면 📂 근거 자료에서 직접 확인하세요.' }));
+}
+
+async function ask(s, text, form) {
+  const q = text.trim();
+  if (!q) { toast('질문을 입력해 주세요.'); return; }
+  if (M.asking) return;
+  M.asking = true;
+  const side = M.askSide;
+  const item = { side, q, pending: true };
+  let li = qaItem(item);
+  $('#qa-log')?.append(li);
+  li.scrollIntoView({ block: 'nearest' });
+  const controls = form.parentElement.querySelectorAll('input, button');
+  controls.forEach((c) => { c.disabled = true; });
+  try {
+    const r = await call('/api/spot/ask', { method: 'POST', body: { spot: s.id, side, question: q } });
+    Object.assign(item, { pending: false, answer: r.answer, sources: r.sources, mock: r.mock, kind: r.kind });
+    M.asks[s.id].push(item);
+    form.querySelector('input').value = '';
+    if (M.current === s.id) M.map?.say(side, bubbleText(r.answer));
+    const fresh = qaItem(item);
+    li.replaceWith(fresh); li = fresh;
+    li.scrollIntoView({ block: 'nearest' });
+    applyResult(s.id, r);
+  } catch (err) {
+    li.remove();
+    toast(err.message, 'error');
+  } finally {
+    M.asking = false;
+    controls.forEach((c) => { c.disabled = false; });
+  }
+}
+
+// ③ 조사관 수첩 + 조사 완료
 function noteBox(s) {
   const st = stateOf(s.id);
-  const ta = el('textarea', { id: 'note', rows: 4, maxlength: 1000, 'aria-label': '조사관 수첩',
-    placeholder: '확인한 사실, 두 해설에서 갈리는 점, 더 알아볼 것을 내 말로 적어요. (이름·연락처는 쓰지 않아요)' });
+  const ta = el('textarea', { id: 'note', rows: 3, maxlength: 1000, 'aria-label': '조사관 수첩',
+    placeholder: '확인한 사실, 두 해설에서 갈리는 점, 더 알아볼 것을 내 말로 한 줄 이상 적어요. (이름·연락처는 쓰지 않아요)' });
   ta.value = st.note ?? '';
   const saved = el('span', { class: 'saved', id: 'note-saved', 'aria-live': 'polite', text: st.noteAt ? `저장됨 ${fmtTime(st.noteAt)}` : '' });
   ta.addEventListener('input', () => { M.dirty = true; saved.textContent = '저장 안 됨'; });
   return el('section', { class: 'box note' },
-    el('h3', {}, '📝 조사관 수첩 ', el('small', { text: '내가 직접 씁니다 · AI가 대신 쓰지 않아요' })),
+    el('h3', {}, '📝 ③ 조사관 수첩 ', el('small', { text: '내가 직접 씁니다 · AI가 대신 쓰지 않아요' })),
     el('p', { class: 'question', text: `💭 ${s.question}` }),
     ta,
     el('div', { class: 'note-actions' },
-      el('button', { type: 'button', class: 'btn ghost small', text: '💾 수첩 저장', onclick: () => saveNote(s) }), saved));
+      el('button', { type: 'button', class: 'btn ghost small', text: '💾 수첩 저장', onclick: () => saveNote(s) }), saved),
+    completeRow(s));
 }
 
 async function saveNote(s) {
@@ -350,13 +386,13 @@ async function saveNote(s) {
   } catch (err) { toast(err.message, 'error'); return false; }
 }
 
-function completeBox(s) {
+function completeRow(s) {
   const st = stateOf(s.id);
   const miss = missingOf(st);
-  return el('section', { class: `box complete${st.done ? ' done' : ''}`, id: 'complete-box' },
+  return el('div', { class: `complete${st.done ? ' done' : ''}`, id: 'complete-row' },
     st.done
-      ? el('p', { class: 'done-msg', text: '✅ 이 장소의 조사를 마쳤어요. 수첩은 계속 고칠 수 있어요.' })
-      : [el('p', { class: `miss${miss.length ? '' : ' ok'}`, text: miss.length ? `남은 일: ${miss.join(' · ')}` : '조사 조건을 모두 채웠어요!' }),
+      ? el('p', { class: 'done-msg', text: '✅ 조사 완료! 수첩은 계속 고칠 수 있어요. 🗺️ 섬 전체에서 다음 장소로 가세요.' })
+      : [el('p', { class: `miss${miss.length ? '' : ' ok'}`, text: miss.length ? `남은 일: ${miss.join(' · ')}` : '조건을 모두 채웠어요!' }),
         el('button', { type: 'button', class: 'btn', text: '✅ 조사 완료', onclick: () => complete(s) })]);
 }
 
@@ -365,8 +401,41 @@ async function complete(s) {
   try {
     const r = await call('/api/spot/complete', { method: 'POST', body: { spot: s.id } });
     applyResult(s.id, r);
-    toast(r.me.reportUnlocked ? '🎉 다섯 곳 조사 완료! 이제 보고서를 쓸 수 있어요.' : `✅ ${s.ja} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
+    toast(r.me.reportUnlocked ? '🎉 다섯 곳 조사 완료! 이제 📁 보고서를 쓸 수 있어요.' : `✅ ${s.ja} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
   } catch (err) { toast(err.message, 'error'); }
+}
+
+// 근거 자료(접힘): 공통 확인 사실 → 한국 측 → 일본 측 → 제3자
+function factBox(s) {
+  const f = s.fact;
+  return el('section', { class: 'box fact' },
+    el('h3', { text: '✅ 공통 확인 사실' }),
+    el('p', { text: f.text }),
+    f.quote && quoteBlock(f.quote, f.lang, f.meaning),
+    sourceMeta(f.source, 'fact'));
+}
+
+function evidenceSide(s, side) {
+  const info = SIDE[side];
+  const d = s[side];
+  return el('section', { class: `ev-side ${side}` },
+    el('h4', {}, el('img', { class: 'flag', src: info.flag, alt: '' }), `${info.title} — 근거`),
+    d.original && el('div', { class: 'original' },
+      el('p', { class: 'label', text: info.original }),
+      quoteBlock(d.original.ja, 'ja', d.original.meaning),
+      sourceMeta(d.original.source, side)),
+    ...d.sources.map((c) => sourceCard(c, side)));
+}
+
+function evidence(s) {
+  const count = 1 + ['kr', 'jp'].reduce((n, side) => n + (s[side].original ? 1 : 0) + s[side].sources.length, 0) + (s.third?.length ?? 0);
+  return el('details', { class: 'evidence', id: 'evidence' },
+    el('summary', {}, '📂 근거 자료 보기 ', el('small', { text: `공통 확인 사실 · 원문 · 자료 ${count}개` })),
+    factBox(s),
+    evidenceSide(s, 'kr'),
+    evidenceSide(s, 'jp'),
+    s.third?.length > 0 && el('section', { class: 'ev-side third' },
+      el('h4', { text: '🌐 제3자 자료 — 어느 정부의 공식 입장도 아님' }), ...s.third.map((c) => sourceCard(c, 'third'))));
 }
 
 // 서버 응답 {spot, me} 로 화면 상태를 맞춥니다 (완료 판정은 서버가 합니다).
@@ -376,10 +445,10 @@ function applyResult(id, r) {
   renderProgress();
   if (M.current === id) {
     const s = spotOf(id);
-    $('#checklist')?.replaceWith(checklist(s));
-    $('#complete-box')?.replaceWith(completeBox(s));
+    $('#steps')?.replaceWith(steps(s));
+    $('#complete-row')?.replaceWith(completeRow(s));
   }
-  setHint();
+  setPlace();
 }
 
 const panoLink = () => el('a', { class: 'pano-link', href: M.data.links.pano, target: '_blank', rel: 'noopener', hidden: !navigator.onLine,
@@ -389,22 +458,19 @@ window.addEventListener('online', syncOnline);
 window.addEventListener('offline', syncOnline);
 
 function renderSheet(s) {
-  $('#sheet-head').replaceChildren(
+  fill($('#sheet-head'),
     el('p', { class: 'tags' }, el('span', { class: 'tag', text: `〔${s.tag}〕` }), s.issue),
     el('h2', { id: 'sheet-title' }, el('span', { class: 'n', text: num(s.id) }), ' ', el('span', { lang: 'ja', text: s.ja }),
       ' ', el('small', { lang: 'ja', text: s.yomi })),
     el('p', { class: 'ko' }, s.ko, ' ', panoLink()));
-  const body = $('#sheet-body');
-  body.replaceChildren(
-    checklist(s),
-    missionBox(s),
-    factBox(s),
-    el('p', { class: 'sides-note', text: '두 해설자는 각 정부의 공식 입장을 소개합니다(국민 전체의 대표가 아님). 두 해설의 분량·모양은 똑같이 맞췄어요. 어느 쪽이 맞는지는 조사관이 자료로 판단합니다.' }),
+  const body = fill($('#sheet-body'),
+    steps(s),
+    el('p', { class: 'step-label' }, el('b', { text: '🔊 ① 두 해설 듣기' }),
+      el('small', { text: ' — 각 정부의 공식 입장을 같은 분량으로 소개해요(국민 전체의 대표가 아님). 판단은 조사관이 해요.' })),
     el('div', { class: 'sides' }, sideBox(s, 'kr'), sideBox(s, 'jp')),
-    s.third?.length > 0 && el('section', { class: 'box third' },
-      el('h3', { text: '🌐 제3자 자료 — 어느 정부의 공식 입장도 아님' }), ...s.third.map((c) => sourceCard(c, 'third'))),
+    askBox(s),
     noteBox(s),
-    completeBox(s));
+    evidence(s));
   $('#sheet').hidden = false;
   body.scrollTop = 0;
   setCollapsed(false);
@@ -414,9 +480,7 @@ $('#sheet-toggle').addEventListener('click', () => setCollapsed(!$('#sheet').cla
 $('#overview-btn').addEventListener('click', closeSpot);
 $('#rot-left').addEventListener('click', () => M.map?.rotate(-1));
 $('#rot-right').addEventListener('click', () => M.map?.rotate(1));
-$('#report-btn').addEventListener('click', async () => {
-  try { await call('/api/report', { method: 'POST' }); } catch (err) { toast(err.message, err.status === 501 ? '' : 'error'); }
-});
+$('#report-btn').addEventListener('click', () => { location.hash = '#report'; });
 window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || $('#map').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === 'ArrowLeft') M.map?.rotate(-1);
@@ -424,12 +488,153 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && M.current != null) closeSpot();
 });
 
+// ── ④ 조사 보고서 — 학생이 직접 씀. 5곳 완료 시 열림, 제출하면 교사에게 전달 ──
+const R = { data: null };
+
+const fieldsView = (form, fields) => form.fields.filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
+  el('h4', { text: x.label }),
+  x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
+
+function notesAside(notes) {
+  return el('aside', { class: 'card notes-aside', 'aria-label': '내 조사관 수첩' },
+    el('h3', { text: '📝 내 조사관 수첩' }),
+    el('p', { class: 'hint', text: '다섯 장소에서 쓴 수첩이에요. 보고서의 근거로 쓰세요.' }),
+    el('ol', {}, ...notes.map((n) => el('li', {},
+      el('b', {}, `${num(n.id)} `, el('span', { lang: 'ja', text: n.ja })),
+      el('p', { class: n.note ? '' : 'empty', text: n.note || '(비어 있음)' })))));
+}
+
+function fieldRow(x, value) {
+  const id = `rf-${x.key}`;
+  const label = [x.label, x.required ? el('span', { class: 'req', text: ' *' }) : el('small', { text: ' (선택)' })];
+  if (x.tags) {
+    return el('fieldset', { class: 'rf tags', 'data-key': x.key },
+      el('legend', {}, ...label),
+      el('div', { class: 'tag-choices' }, ...x.tags.map((t) => el('label', { class: 'tag-choice' },
+        el('input', { type: 'radio', name: id, value: t, checked: value === t,
+          onchange: (e) => e.target.closest('.rf').classList.remove('missing') }),
+        el('span', { text: `〔${t}〕` })))));
+  }
+  const ta = el('textarea', { id, name: x.key, rows: x.max >= 800 ? 5 : x.max >= 600 ? 4 : 3, maxlength: x.max, lang: x.lang });
+  ta.value = value;
+  const count = el('span', { class: 'count', text: `${value.length}/${x.max}` });
+  ta.addEventListener('input', () => { count.textContent = `${ta.value.length}/${x.max}`; ta.closest('.rf').classList.remove('missing'); });
+  return el('div', { class: 'rf', 'data-key': x.key },
+    el('label', { for: id }, ...label),
+    x.hint && el('p', { class: 'rf-hint', text: x.hint }),
+    ta, count);
+}
+
+function reportForm(d) {
+  const vals = d.report?.fields ?? {};
+  return el('form', { class: 'card report-form', id: 'report-form', novalidate: true,
+    onsubmit: (e) => { e.preventDefault(); saveReportForm(true); } },
+  el('p', { class: 'report-doc-title', text: d.form.title }),
+  el('p', { class: 'notice', text: '✍️ 보고서는 조사관이 직접 씁니다. AI 해설자는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
+  ...d.form.fields.map((x) => fieldRow(x, vals[x.key] ?? '')),
+  el('div', { class: 'report-actions' },
+    el('button', { type: 'button', class: 'btn ghost', text: '💾 임시 저장', onclick: () => saveReportForm(false) }),
+    el('button', { type: 'submit', class: 'btn', text: '📤 선생님께 제출' })));
+}
+
+function reportView(d) {
+  const mine = G.data?.items.find((x) => x.mine);
+  return el('article', { class: 'card report-view' },
+    el('p', { class: 'report-doc-title', text: d.form.title }),
+    mine && el('p', { class: 'notice ok' }, `🏅 이 보고서가 「${mine.label}」로 전시실에 공유됐어요. `, el('a', { href: '#gallery', text: '전시실 보기 →' })),
+    el('p', { class: 'hint', text: '제출한 보고서예요. 고치고 싶으면 선생님께 돌려받기를 요청하세요.' }),
+    ...fieldsView(d.form, d.report.fields));
+}
+
+async function renderReport() {
+  let d;
+  try { d = await call('/api/report'); } catch (err) { toast(err.message, 'error'); return; }
+  R.data = d;
+  const status = $('#report-status');
+  const submitted = d.report?.status === 'submitted';
+  status.textContent = !d.unlocked ? '🔒 잠김' : submitted ? `📤 제출 완료 ${fmtTime(d.report.submittedAt)}`
+    : d.report ? `💾 임시 저장 ${fmtTime(d.report.updatedAt)}` : '✏️ 작성 중';
+  status.className = `badge${submitted ? ' ok' : ''}`;
+  if (!d.unlocked) {
+    fill($('#report-body'), el('div', { class: 'card locked' },
+      el('p', { text: `다섯 장소를 모두 조사하면 보고서가 열려요. (지금 ${d.me.done}/${d.me.total})` }),
+      el('a', { class: 'btn', href: '#map', text: '🗺️ 조사 맵으로' })));
+    return;
+  }
+  fill($('#report-body'), el('div', { class: 'report-grid' }, submitted ? reportView(d) : reportForm(d), notesAside(d.notes)));
+}
+
+function collectFields() {
+  const fields = {};
+  for (const x of R.data.form.fields) {
+    fields[x.key] = x.tags ? ($(`input[name="rf-${x.key}"]:checked`)?.value ?? '') : $(`#rf-${x.key}`).value;
+  }
+  return fields;
+}
+
+function markMissing(keys) {
+  document.querySelectorAll('.rf.missing').forEach((n) => n.classList.remove('missing'));
+  for (const k of keys) document.querySelector(`.rf[data-key="${k}"]`)?.classList.add('missing');
+  document.querySelector('.rf.missing')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+async function saveReportForm(submit) {
+  const fields = collectFields();
+  const empty = R.data.form.fields.filter((x) => x.required && !String(fields[x.key]).trim()).map((x) => x.key);
+  if (submit && !empty.length && !confirm('제출하면 선생님께 전달되고, 돌려받기 전까지 고칠 수 없어요. 제출할까요?')) return;
+  try {
+    const r = await call('/api/report', { method: 'POST', body: { fields, submit } });
+    if (r.me && M.data) M.data.me = r.me;
+    toast(submit ? '📤 보고서를 제출했어요! 선생님이 확인할 거예요.' : '💾 임시 저장했어요.', 'ok');
+    await renderReport();
+    if (M.data) renderProgress();
+  } catch (err) {
+    toast(err.message, 'error');
+    if (err.status === 400 && err.data?.missing) {
+      const keys = R.data.form.fields.filter((x) => err.data.missing.includes(x.label)).map((x) => x.key);
+      markMissing(keys);
+      if (err.data.report) $('#report-status').textContent = `💾 임시 저장 ${fmtTime(err.data.report.updatedAt)}`;
+    } else if (err.status === 422 && err.data?.field) markMissing([err.data.field]);
+  }
+}
+
+// ── 🏅 우수 보고서 전시실 — 교사가 고른 보고서(기본 익명). 15초마다 새로 확인 ──
+const G = { count: null, data: null };
+
+function renderGallery() {
+  const d = G.data;
+  if (!d) return;
+  fill($('#gallery-list'), d.items.length
+    ? d.items.map((it) => el('article', { class: `exhibit${it.mine ? ' mine' : ''}` },
+      el('header', {}, el('b', { text: `🏅 ${it.label}` }), it.mine && el('span', { class: 'badge ok', text: '내 보고서' })),
+      it.comment && el('blockquote', { class: 'curator' },
+        el('p', { class: 'cl', text: '🖋️ 큐레이터 해설 — 선생님 한마디' }), el('p', { text: it.comment })),
+      ...fieldsView(d.form, it.fields)))
+    : el('p', { class: 'card empty', text: '아직 전시된 보고서가 없어요. 선생님이 우수 보고서를 고르면 여기에 전시돼요.' }));
+}
+
+async function pollFeatured(show = false) {
+  try { G.data = await call('/api/featured'); } catch { return; }
+  const n = G.data.items.length;
+  if (G.count != null && n > G.count) toast('🏅 새 우수 보고서가 전시실에 올라왔어요!', 'ok');
+  G.count = n;
+  $('#gallery-count').textContent = String(n);
+  $('#gallery-link').classList.toggle('has', n > 0);
+  if (show || !$('#gallery').hidden) renderGallery();
+}
+setInterval(() => pollFeatured(), 15000);
+
+const VIEWS = ['brief', 'map', 'report', 'gallery'];
 function route() {
-  const view = location.hash === '#map' ? 'map' : 'brief';
-  $('#brief').hidden = view !== 'brief';
-  $('#map').hidden = view !== 'map';
+  const hash = location.hash.slice(1);
+  const view = VIEWS.includes(hash) ? hash : 'brief';
+  for (const v of VIEWS) $(`#${v}`).hidden = v !== view;
+  document.body.dataset.view = view;
   window.scrollTo(0, 0);
   if (view === 'map') initMap().catch((err) => toast(err.message, 'error'));
+  if (view === 'report') pollFeatured().finally(renderReport);
+  if (view === 'gallery') pollFeatured(true);
 }
 window.addEventListener('hashchange', route);
 route();
+pollFeatured();

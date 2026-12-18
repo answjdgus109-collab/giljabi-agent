@@ -37,6 +37,13 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// node.replaceChildren 는 false·undefined 를 "false" 글자로 찍습니다. 조건부 자식은 이 함수로 채웁니다.
+export const kids = (...children) => children.flat().filter((c) => c != null && c !== false && c !== '');
+export function fill(node, ...children) {
+  node.replaceChildren(...kids(...children));
+  return node;
+}
+
 export function toast(message, kind = '') {
   let box = document.getElementById('toast');
   if (!box) {

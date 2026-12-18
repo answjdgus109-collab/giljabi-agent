@@ -9,8 +9,9 @@ import config from './config/mission.js';
 import { spots, publicSpots, spotById, SOURCE_TYPES, STANCES, TESTIMONY_CARE, PANO_URL, ARTS_STORY_URL } from './config/spots.js';
 import { createStore } from './lib/store.js';
 import { createAuth } from './lib/auth.js';
-import { checkInput, maskPII, alertTypes } from './lib/safety.js';
+import { checkInput, checkOutput, maskPII, alertTypes } from './lib/safety.js';
 import { llmInfo } from './lib/llm.js';
+import { askGuide } from './lib/guide.js';
 
 try { process.loadEnvFile(); } catch { /* .env 없으면 데모 모드 */ }
 if (!process.env.LLM_API_KEY && process.env.GEMINI_API_KEY) process.env.LLM_API_KEY = process.env.GEMINI_API_KEY;
@@ -62,25 +63,36 @@ const allProgress = () => store.get('progress.json', {});
 const progressOf = (id) => allProgress()[id];
 const updateProgress = (id, fn) => store.update('progress.json', {}, (all) => { fn(all[id]); });
 
+const allReports = () => store.get('reports.json', {});
+const allFeatured = () => store.get('featured.json', []);
+
 function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
-    done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [] };
+    done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [],
+    report: allReports()[p.id]?.status ?? null };
 }
 
+const addFlags = (id, flags) => (flags.length ? updateProgress(id, (p) => { p.flags.push(...flags); }) : null);
+
 // ── 장소 조사 ───────────────────────────────────────────
-// 장소별 기록: { kr, jp (해설 열람), mission: {choice, correct, tries}, note, noteAt, done, doneAt }
+// 장소별 기록: { kr, jp (해설 열람), note, noteAt, asks, done, doneAt }
+// 조사 완료 조건: 한국 측 해설 + 일본 측 해설 + 조사관 수첩 1줄
 const NOTE_MAX = 1000;
-const spotState = (p, id) => (p.spots[id] ??= { kr: false, jp: false, mission: null, note: '', done: false });
+const QUESTION_MAX = 300;
+const spotState = (p, id) => (p.spots[id] ??= { kr: false, jp: false, note: '', done: false });
 
 function missingFor(st) {
   const missing = [];
   if (!st?.kr) missing.push('한국 측 해설 듣기');
   if (!st?.jp) missing.push('일본 측 해설 듣기');
-  if (!st?.mission?.correct) missing.push('일본어 현장 미션');
   if (!st?.note?.trim()) missing.push('조사관 수첩 1줄 이상');
   return missing;
 }
+
+// 실제 AI 모드에서 무료 API 한도를 지키려고 같은 조사관의 연속 질문 간격을 둡니다.
+const lastAsk = new Map();
+const ASK_GAP_MS = 3000;
 
 function spotFrom(body) {
   const spot = spotById(body.spot);
@@ -101,18 +113,34 @@ async function spotAction(req, res, action) {
     logEvent({ who: user.id, role: 'view', spot: spot.id, side });
   }
 
-  if (action === 'mission') {
-    const choice = Number(body.choice);
-    if (!Number.isInteger(choice) || choice < 0 || choice >= spot.mission.choices.length) throw fail(400, '보기 번호가 올바르지 않습니다.');
-    const correct = choice === spot.mission.answer;
-    await updateProgress(user.id, (p) => {
-      const st = spotState(p, spot.id);
-      const tries = (st.mission?.tries ?? 0) + 1;
-      st.mission = { choice, correct: correct || Boolean(st.mission?.correct), tries };
-      p.lastSeen = now();
-    });
-    logEvent({ who: user.id, role: 'mission', spot: spot.id, choice, correct });
-    reply = { correct, hint: correct ? null : spot.mission.hint };
+  if (action === 'ask') {
+    const side = body.side;
+    if (side !== 'kr' && side !== 'jp') throw fail(400, 'side 는 kr 또는 jp 입니다.');
+    const question = cleanText(body.question, QUESTION_MAX);
+    if (!question) throw fail(400, '질문을 입력해 주세요.');
+    if (llmInfo().mode === 'live') {
+      const wait = ASK_GAP_MS - (Date.now() - (lastAsk.get(user.id) ?? 0));
+      if (wait > 0) return send(res, 429, { error: `잠깐만요. ${Math.ceil(wait / 1000)}초 뒤에 다시 질문해 주세요.` });
+      lastAsk.set(user.id, Date.now());
+    }
+    const check = checkInput(question, config);
+    const inFlags = check.flags.filter((f) => f !== '정답 요청');
+    if (check.blocked) {
+      await addFlags(user.id, inFlags);
+      logEvent({ who: user.id, role: 'ask', spot: spot.id, side, flags: check.flags, blocked: true,
+        question: check.redact ? '[민감 정보라 기록하지 않음]' : maskPII(question) });
+      return send(res, 422, { error: check.message.replace('AI에게', '해설자에게'), flags: check.flags });
+    }
+    const result = await askGuide({ spot, side, question, principles: config.principles });
+    const out = checkOutput(result.answer, config);
+    const answer = out.blocked ? out.replace : result.answer;
+    const sources = out.blocked ? [] : result.sources;
+    await addFlags(user.id, [...inFlags, ...(out.blocked ? out.flags : [])]);
+    await updateProgress(user.id, (p) => { const st = spotState(p, spot.id); st.asks = (st.asks ?? 0) + 1; p.lastSeen = now(); });
+    logEvent({ who: user.id, role: 'ask', spot: spot.id, side, question: maskPII(question), answer,
+      sources: sources.map((s) => s.org), mock: result.mock, kind: result.kind,
+      flags: [...check.flags, ...out.flags], ...(result.error ? { error: result.error } : {}) });
+    reply = { side, answer, sources, mock: result.mock, kind: out.blocked ? 'blocked' : result.kind };
   }
 
   if (action === 'note') {
@@ -147,6 +175,130 @@ async function spotAction(req, res, action) {
 
 function logEvent(entry) {
   store.append('chats.jsonl', { id: randomUUID(), time: now(), flags: [], ...entry });
+}
+
+// ── 조사 보고서 · 우수 보고서 ─────────────────────────────
+// reports.json: { [id]: { id, fields, status: 'draft'|'submitted', createdAt, updatedAt, submittedAt } }
+// featured.json: [{ no, id, anonymous, comment, fields, featuredAt }]  (선정 시점 보고서 사본)
+const reportNotes = (p) => spots.map((s) => ({ id: s.id, ja: s.ja, ko: s.ko, note: p.spots?.[s.id]?.note ?? '' }));
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+
+function getReport(req, res) {
+  const user = requireRole(req, 'student');
+  const p = progressOf(user.id);
+  const me = summary(p);
+  send(res, 200, { unlocked: me.reportUnlocked, me, form: config.report,
+    report: allReports()[user.id] ?? null, notes: reportNotes(p) });
+}
+
+async function saveReport(req, res) {
+  const user = requireRole(req, 'student');
+  const body = await readJson(req);
+  const me = summary(progressOf(user.id));
+  if (!me.reportUnlocked) return send(res, 423, { error: `${me.total}곳을 모두 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
+  if (allReports()[user.id]?.status === 'submitted')
+    return send(res, 409, { error: '이미 제출한 보고서예요. 고치려면 선생님께 돌려받기를 요청하세요.', me });
+
+  const fields = {};
+  const flags = [];
+  for (const f of config.report.fields) {
+    const raw = body.fields?.[f.key];
+    if (f.tags) { fields[f.key] = f.tags.includes(raw) ? raw : ''; continue; }
+    const text = cleanText(raw, f.max);
+    if (text) {
+      const check = checkInput(text, config);
+      if (check.blocked) {
+        await addFlags(user.id, check.flags);
+        logEvent({ who: user.id, role: 'report', field: f.key, flags: check.flags, blocked: true,
+          text: check.redact ? '[민감 정보라 기록하지 않음]' : maskPII(text) });
+        return send(res, 422, { field: f.key, flags: check.flags,
+          error: `「${f.label}」 — ${check.message.replace('AI에게 보내지 않았어요', '저장하지 않았어요')}` });
+      }
+      flags.push(...check.flags.filter((x) => x !== '정답 요청'));
+    }
+    fields[f.key] = text;
+  }
+  const missing = config.report.fields.filter((f) => f.required && !fields[f.key]).map((f) => f.label);
+  const submit = Boolean(body.submit) && missing.length === 0;
+
+  await store.update('reports.json', {}, (all) => {
+    const prev = all[user.id];
+    all[user.id] = { id: user.id, fields, status: submit ? 'submitted' : 'draft',
+      createdAt: prev?.createdAt ?? now(), updatedAt: now(), submittedAt: submit ? now() : null };
+  });
+  await addFlags(user.id, flags);
+  await updateProgress(user.id, (p) => { p.lastSeen = now(); });
+  logEvent({ who: user.id, role: 'report', status: submit ? 'submitted' : 'draft', flags });
+
+  const report = allReports()[user.id];
+  if (body.submit && missing.length)
+    return send(res, 400, { error: `아직 비어 있는 항목이 있어요: ${missing.join(', ')} (임시 저장은 됐어요)`, missing, report });
+  send(res, 200, { report, me: summary(progressOf(user.id)) });
+}
+
+function getFeatured(req, res) {
+  const user = auth.fromRequest(req);
+  if (!user) throw fail(401, '먼저 입장해 주세요.');
+  const items = [...allFeatured()].sort((a, b) => a.no - b.no).map((f) => ({
+    no: f.no,
+    label: f.anonymous ? `우수 보고서 ${CIRCLED[f.no - 1] ?? f.no}` : `조사관 ${f.id}`,
+    fields: f.fields, comment: f.comment, featuredAt: f.featuredAt, anonymous: f.anonymous,
+    ...(user.role === 'teacher' ? { id: f.id } : {}),
+    ...(user.role === 'student' && user.id === f.id ? { mine: true } : {}),
+  }));
+  send(res, 200, { items, form: config.report });
+}
+
+function teacherRow(p) {
+  const r = allReports()[p.id];
+  return { ...summary(p), submittedAt: r?.submittedAt ?? null, featured: allFeatured().some((f) => f.id === p.id) };
+}
+
+function teacherReport(req, res, query) {
+  requireRole(req, 'teacher');
+  const id = String(query.get('id') ?? '');
+  const p = progressOf(id);
+  if (!p) throw fail(404, '없는 조사관 번호입니다.');
+  const events = store.readLines('chats.jsonl', 5000).filter((e) => e.who === id);
+  send(res, 200, {
+    student: teacherRow(p), form: config.report, report: allReports()[id] ?? null, notes: reportNotes(p),
+    asks: events.filter((e) => e.role === 'ask').slice(-60),
+    alerts: events.filter((e) => e.blocked || e.flags?.length).slice(-30),
+    featured: allFeatured().find((f) => f.id === id) ?? null,
+  });
+}
+
+async function teacherFeature(req, res, action) {
+  requireRole(req, 'teacher');
+  const body = await readJson(req);
+  const id = String(body.id ?? '');
+  if (action === 'unfeature') {
+    await store.update('featured.json', [], (list) => list.filter((f) => f.id !== id));
+    logEvent({ who: 'teacher', role: 'unfeature', target: id });
+    return send(res, 200, { ok: true });
+  }
+  const report = allReports()[id];
+  if (!report) throw fail(404, '보고서가 없습니다.');
+  if (action === 'return') {
+    await store.update('reports.json', {}, (all) => { all[id].status = 'draft'; all[id].submittedAt = null; });
+    logEvent({ who: 'teacher', role: 'return', target: id });
+    return send(res, 200, { report: allReports()[id] });
+  }
+  if (report.status !== 'submitted') return send(res, 409, { error: '제출된 보고서만 우수 보고서로 공유할 수 있어요.' });
+  const comment = cleanText(body.comment, 300);
+  if (comment) {
+    const check = checkInput(comment, config);
+    if (check.blocked) return send(res, 422, { error: check.message.replace('AI에게 보내지 않았어요', '공유하지 않았어요') });
+  }
+  const anonymous = body.anonymous !== false;
+  await store.update('featured.json', [], (list) => {
+    const prev = list.find((f) => f.id === id);
+    const entry = { no: prev?.no ?? list.reduce((m, f) => Math.max(m, f.no), 0) + 1, id, anonymous, comment,
+      fields: report.fields, featuredAt: now() };
+    return [...list.filter((f) => f.id !== id), entry];
+  });
+  logEvent({ who: 'teacher', role: 'feature', target: id, anonymous });
+  send(res, 200, { featured: allFeatured().find((f) => f.id === id) });
 }
 
 // ── 입장 ─────────────────────────────────────────────
@@ -207,7 +359,7 @@ async function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
   const route = `${req.method} ${pathname}`;
   try {
     switch (route) {
@@ -237,20 +389,22 @@ const server = http.createServer(async (req, res) => {
           links: { pano: PANO_URL, story: ARTS_STORY_URL }, progress: p.spots ?? {}, me: summary(p) });
       }
       case 'POST /api/spot/view': return await spotAction(req, res, 'view');
-      case 'POST /api/spot/mission': return await spotAction(req, res, 'mission');
+      case 'POST /api/spot/ask': return await spotAction(req, res, 'ask');
       case 'POST /api/spot/note': return await spotAction(req, res, 'note');
       case 'POST /api/spot/complete': return await spotAction(req, res, 'complete');
-      case 'POST /api/report': {
-        const user = requireRole(req, 'student');
-        const me = summary(progressOf(user.id));
-        if (!me.reportUnlocked) return send(res, 423, { error: `${me.total}곳을 모두 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
-        return send(res, 501, { error: '조사 보고서 작성은 다음 단계에서 연결됩니다.', me });
-      }
+      case 'GET /api/report': return getReport(req, res);
+      case 'POST /api/report': return await saveReport(req, res);
+      case 'GET /api/featured': return getFeatured(req, res);
       case 'GET /api/teacher/students': {
         requireRole(req, 'teacher');
-        const list = Object.values(allProgress()).map(summary).sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
-        return send(res, 200, { students: list, total: spots.length, alertFlags: alertTypes(config), llm: llmInfo(), lan: lanUrls() });
+        const list = Object.values(allProgress()).map(teacherRow).sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
+        return send(res, 200, { students: list, total: spots.length, alertFlags: alertTypes(config), llm: llmInfo(), lan: lanUrls(),
+          featured: allFeatured().length });
       }
+      case 'GET /api/teacher/report': return teacherReport(req, res, searchParams);
+      case 'POST /api/teacher/feature': return await teacherFeature(req, res, 'feature');
+      case 'POST /api/teacher/unfeature': return await teacherFeature(req, res, 'unfeature');
+      case 'POST /api/teacher/return': return await teacherFeature(req, res, 'return');
     }
     if (pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (req.method === 'GET') {
