@@ -275,13 +275,17 @@ async function saveNote(f, area, btn) {
   if (!text) return toast('먼저 우리 모둠 생각을 적어 주세요.');
   btn.disabled = true;
   try {
-    const { note } = await api('/api/notebook', { group: app.group, nickname: app.nickname, field: f.id, text });
+    const { note, flags = [] } = await api('/api/notebook', { group: app.group, nickname: app.nickname, field: f.id, text });
     app.notebook[f.id] = note;
     app.dirty.delete(f.id);
     app.noteRefs[f.id].item.classList.remove('dirty');
     updateNotebook();
     renderChat();
-    toast('탐구 노트를 저장했어요. 모둠 친구들 화면에도 보여요.');
+    toast(flags.includes('역사 부정 표현')
+      ? '저장했어요. 이 문장이 자료 카드 R1·R4와 맞는지 모둠에서 함께 확인해 보세요.'
+      : flags.includes('일반화 표현')
+        ? '저장했어요. "모두·전부" 대신 누구의 어떤 주장·행동인지 구체적으로 써 보면 어떨까요?'
+        : '탐구 노트를 저장했어요. 모둠 친구들 화면에도 보여요.');
   } catch (err) { toast(err.message); }
   finally { btn.disabled = false; }
 }
@@ -290,19 +294,37 @@ function renderResources() {
   const box = $('#resources');
   box.replaceChildren();
   for (const r of app.config.resources) {
+    const lang = r.lang || 'ja';
+    const body = r.text ?? r.ja ?? '';
     const card = el('details', 'res');
     const sum = el('summary');
     sum.append(el('b', null, r.id), el('span', null, ` ${r.title}`));
-    const ja = el('p', 'res-ja', r.ja);
-    ja.lang = 'ja';
-    const tools = el('div', 'res-tools');
-    const speak = el('button', 'mini', '🔊 듣기');
-    speak.type = 'button';
-    speak.addEventListener('click', () => say(r.ja, 'ja'));
-    const words = el('details', 'res-words');
-    words.append(el('summary', null, '💡 단어 힌트'), el('p', null, r.words));
-    tools.append(speak);
-    card.append(sum, ja, tools, words, el('small', 'muted', `출처: ${r.source}`));
+    const text = el('p', lang === 'ja' ? 'res-ja' : 'res-text', body);
+    text.lang = lang;
+    card.append(sum, text);
+    if (r.note) card.append(el('p', 'res-note', r.note));
+    if (lang !== 'en') {
+      const tools = el('div', 'res-tools');
+      const speak = el('button', 'mini', '🔊 듣기');
+      speak.type = 'button';
+      speak.addEventListener('click', () => say(body, lang));
+      tools.append(speak);
+      card.append(tools);
+    }
+    if (r.words) {
+      const words = el('details', 'res-words');
+      words.append(el('summary', null, '💡 단어 힌트'), el('p', null, r.words));
+      card.append(words);
+    }
+    const src = el('small', 'muted', `출처: ${r.source}`);
+    if (r.url) {
+      const a = el('a', null, ' 원문 보기 ↗');
+      a.href = r.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      src.append(a);
+    }
+    card.append(src);
     box.append(card);
   }
 }
@@ -331,6 +353,9 @@ async function sendMessage(e) {
     });
     if (data.blocked) {
       thread.at(-1).blocked = true;
+      thread.push({ role: 'assistant', content: data.reply, blocked: true });
+    } else if (data.hidden) {
+      // 안전 규칙에 걸려 숨긴 AI 응답 → 안내 문구만 보이고 다음 대화 맥락에는 넣지 않음
       thread.push({ role: 'assistant', content: data.reply, blocked: true });
     } else {
       thread.push({ role: 'assistant', content: data.reply, id: data.id, mock: data.mock });

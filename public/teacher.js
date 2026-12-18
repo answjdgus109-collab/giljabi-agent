@@ -25,6 +25,8 @@ async function teacherApi(path, body) {
 
 const agentName = (id) => config.agents.find((a) => a.id === id)?.name ?? id;
 const noteFields = () => config.notebook || [];
+// lesson.safety 에서 alert:true 인 규칙 + 학생 신고는 빨간 배지로 표시
+const isAlert = (flag) => (config.alertFlags || []).includes(flag) || flag === '학생 신고';
 const time = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const selectedGroup = () => Number($('#filter').value);
 
@@ -37,6 +39,7 @@ async function login() {
     $('#login').classList.add('hidden');
     $('#dash').classList.remove('hidden');
     $('#lesson-title').textContent = config.lesson.title;
+    $('#note-th').textContent = `노트 n/${noteFields().length}`;
     for (let i = 1; i <= config.groups; i++) $('#filter').append(new Option(`${i}모둠`, i));
     $('#filter').addEventListener('change', () => {
       if (!lastData) return;
@@ -65,7 +68,7 @@ function renderStages(active) {
   const box = $('#stage-btns');
   box.replaceChildren();
   const options = [{ id: 'all', name: '전체 열기', sub: '시연·자유 탐구' },
-    ...config.stages.map((s) => ({ id: s.id, name: s.name, sub: s.agent ? `${agentName(s.agent)} · ${s.minutes}분` : `AI 없음 · ${s.minutes}분` }))];
+    ...config.stages.map((s) => ({ id: s.id, name: `${s.name} ${s.title}`, sub: s.agent ? `${agentName(s.agent)} · ${s.minutes}분` : `AI 없음(사람끼리) · ${s.minutes}분` }))];
   for (const o of options) {
     const b = el('button');
     b.type = 'button';
@@ -149,8 +152,10 @@ function logItem(log) {
   if (log.role === 'student' && log.hintLevel) head.append(el('span', null, ['', '🤔', '💡', '☑️'][log.hintLevel]));
   if (log.mock) head.append(el('span', null, '데모'));
   if (log.role === 'ai' && log.judgment) head.append(el('span', `judged ${log.judgment}`, `학생 판단: ${JUDGE_LABEL[log.judgment] ?? log.judgment}`));
-  for (const f of log.flags) head.append(el('span', 'flag', f));
+  for (const f of log.flags) head.append(el('span', isAlert(f) ? 'flag alert' : 'flag', isAlert(f) ? `🔴 ${f}` : f));
+  if (log.flags.some(isAlert)) li.classList.add('alert');
   li.append(head, el('div', 'log-text', log.text));
+  if (log.shown) li.append(el('div', 'log-shown', `↳ 학생에게는 숨기고 안내 문구로 바꿔 보여 줌: ${log.shown}`));
   return li;
 }
 
@@ -158,6 +163,8 @@ function renderFlags(logs) {
   const box = $('#flags');
   box.replaceChildren();
   const flagged = logs.filter((l) => l.flags.length).slice(-30).reverse();
+  // 즉시 확인이 필요한 기록(혐오·역사 부정·민감 정보·신고)을 위로
+  flagged.sort((a, b) => Number(b.flags.some(isAlert)) - Number(a.flags.some(isAlert)));
   if (!flagged.length) box.append(el('li', 'muted', '확인이 필요한 기록이 없어요. 👍'));
   for (const l of flagged) box.append(logItem(l));
 }

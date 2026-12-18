@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 import lesson from './config/lesson.js';
 import { buildSystemPrompt } from './lib/prompt.js';
-import { checkInput, checkOutput, maskPII } from './lib/safety.js';
+import { checkInput, checkOutput, maskPII, alertTypes } from './lib/safety.js';
 import { chat, llmInfo } from './lib/llm.js';
 
 try { process.loadEnvFile(); } catch { /* .env 없으면 데모 모드 */ }
@@ -68,11 +68,15 @@ const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
 const groupOf = (v) => Math.max(1, Math.min(lesson.groups, Number(v) || 1));
 const notebookOf = (group) => (state.notebooks[group] ??= {});
 
+const REDACTED = '[민감 개인정보 — 원문은 저장하지 않았어요. 학생과 직접 이야기해 주세요]';
+
+// 학생 화면에는 시스템 프롬프트·데모 응답·안전 규칙(정규식)을 보내지 않습니다.
 function publicConfig() {
-  const agents = lesson.agents.map(({ prompt, ...rest }) => rest);
-  return { team: lesson.team, lesson: lesson.lesson, stages: lesson.stages, agents,
+  const agents = lesson.agents.map(({ prompt, demo, ...rest }) => rest);
+  const { safety, ...lessonInfo } = lesson.lesson;
+  return { team: lesson.team, lesson: lessonInfo, stages: lesson.stages, agents,
     notebook: lesson.notebook || [], resources: lesson.resources || [],
-    hintLevels: lesson.hintLevels, groups: lesson.groups, llm: llmInfo() };
+    hintLevels: lesson.hintLevels, groups: lesson.groups, alertFlags: alertTypes(lesson), llm: llmInfo() };
 }
 
 function stats() {
@@ -80,7 +84,7 @@ function stats() {
   const row = (group) => (byGroup[group] ??= { group, student: 0, ai: 0, levels: { 1: 0, 2: 0, 3: 0 }, flags: 0,
     judge: { agree: 0, disagree: 0, unsure: 0 }, notes: 0 });
   for (const log of state.logs) {
-    if (log.role === 'note') { row(log.group); continue; }
+    if (log.role === 'note') { row(log.group).flags += log.flags.length; continue; }
     const g = row(log.group);
     if (log.role === 'student') { g.student++; if (log.hintLevel) g.levels[log.hintLevel]++; }
     if (log.role === 'ai') { g.ai++; if (log.judgment) g.judge[log.judgment]++; }
@@ -113,19 +117,22 @@ async function handleChat(req, res) {
   if (!last || last.role !== 'user' || !last.content) return send(res, 400, { error: '메시지를 입력해 주세요.' });
 
   const base = { group, nickname, agentId: agent.id, hintLevel };
-  const input = checkInput(last.content);
-  record({ ...base, role: 'student', text: maskPII(last.content), flags: input.flags });
+  const input = checkInput(last.content, lesson);
+  record({ ...base, role: 'student', text: input.redact ? REDACTED : maskPII(last.content), flags: input.flags });
   if (input.blocked) return send(res, 200, { blocked: true, reply: input.message, flags: input.flags });
 
   const system = buildSystemPrompt(lesson, agent, hintLevel, Object.fromEntries(
     Object.entries(notebook).map(([k, v]) => [k, { text: v.text }])));
-  const result = await chat(system, history, { agentId: agent.id, hintLevel, answerRequest: input.flags.includes('정답 요청') });
-  const output = checkOutput(result.text);
+  const result = await chat(system, history, { agent, hintLevel, answerRequest: input.flags.includes('정답 요청'), flags: input.flags });
+  const output = checkOutput(result.text, lesson);
   const flags = [...output.flags];
   if (result.error) flags.push('AI 연결 오류');
-  const saved = record({ ...base, role: 'ai', text: result.text, flags, mock: Boolean(result.mock), error: result.error });
+  // 차단된 응답은 학생에게 안전 문구로 바꿔 보여 주고, 교사 기록에는 원문을 남겨 검토하게 합니다.
+  const reply = output.replace ?? result.text;
+  const saved = record({ ...base, role: 'ai', text: result.text, flags, mock: Boolean(result.mock), error: result.error,
+    ...(output.replace ? { shown: reply } : {}) });
   if (result.error) console.warn('[LLM]', result.error);
-  send(res, 200, { reply: result.text, id: saved.id, mock: Boolean(result.mock), flags: input.flags });
+  send(res, 200, { reply, id: saved.id, mock: Boolean(result.mock), flags: input.flags, hidden: Boolean(output.replace) });
 }
 
 async function handleReport(req, res) {
@@ -146,12 +153,17 @@ async function handleNotebook(req, res) {
   const group = groupOf(body.group);
   const nickname = cleanText(body.nickname, 12);
   const text = cleanText(body.text, 600);
-  const input = checkInput(text);
-  if (input.blocked) return send(res, 422, { error: input.message, flags: input.flags });
+  const input = checkInput(text, lesson);
+  if (input.blocked) {
+    // 혐오·민감 정보처럼 교사 알림이 필요한 차단은 기록에 남깁니다(노트에는 저장하지 않음).
+    if (input.alert) record({ group, nickname, agentId: field.id, role: 'note',
+      text: `${field.label} (저장 차단)\n${input.redact ? REDACTED : maskPII(text)}`, flags: input.flags });
+    return send(res, 422, { error: input.message, flags: input.flags });
+  }
   const note = { text, by: nickname, time: new Date().toISOString() };
   notebookOf(group)[field.id] = note;
-  record({ group, nickname, agentId: field.id, role: 'note', text: `${field.label}\n${text}` });
-  send(res, 200, { ok: true, note });
+  record({ group, nickname, agentId: field.id, role: 'note', text: `${field.label}\n${text}`, flags: input.flags.filter((f) => f !== '정답 요청') });
+  send(res, 200, { ok: true, note, flags: input.flags });
 }
 
 async function handleJudge(req, res) {

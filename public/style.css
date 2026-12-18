@@ -156,6 +156,9 @@ button.ghost:hover { border-color: var(--lav); color: var(--lav-d); }
 .res summary { cursor: pointer; }
 .res summary b { color: var(--lav-d); }
 .res-ja { margin: 6px 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.7; }
+.res-text { margin: 6px 0; white-space: pre-wrap; font-size: 0.88rem; line-height: 1.6; }
+.res-note { margin: 4px 0; padding: 4px 8px; border-radius: 8px; background: #f6f5ff; color: var(--muted); font-size: 0.8rem; }
+.res a { color: var(--lav-d); }
 .res-tools { display: flex; gap: 6px; }
 .res-words { margin: 4px 0; color: var(--muted); }
 .res-words p { margin: 2px 0 0; }

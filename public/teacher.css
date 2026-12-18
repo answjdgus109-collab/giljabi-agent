@@ -37,6 +37,9 @@
 .logs li.note { background: #fffbea; border-color: #f1e3a6; }
 .log-head { display: flex; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 0.75rem; margin-bottom: 2px; }
 .log-head .flag { background: var(--peach); color: var(--peach-d); border-radius: 6px; padding: 0 6px; }
+.log-head .flag.alert { background: #e53e3e; color: #fff; font-weight: 700; }
+.flags li.alert, .logs li.alert { border: 2px solid #e53e3e; background: #fff5f5; }
+.log-shown { margin-top: 4px; font-size: 0.8rem; color: #c53030; }
 .log-head .judged { border-radius: 6px; padding: 0 6px; font-weight: 700; background: var(--sky); color: #2b6cb0; }
 .log-head .judged.agree { background: var(--mint); color: var(--mint-d); }
 .log-head .judged.disagree { background: var(--rose); color: #b4325a; }
