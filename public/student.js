@@ -1,4 +1,6 @@
-import { api, session, $, el, fill, toast, fmtTime, noFlags } from './common.js';
+import { api, session, $, el, fill, toast, fmtTime, noFlags, markDemoSite } from './common.js';
+
+markDemoSite();
 import { buildPaste, mergeField, reportDocument, reportText } from './paste.js';
 
 if (!session.token) location.replace('index.html');

@@ -60,3 +60,14 @@ export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('ko-KR',
 
 // Windows 는 국기 이모지(🇰🇷 🇯🇵)를 'KR' 'JP' 글자로 그립니다. 화면에는 국기 그림(img)을 따로 쓰므로 글 속 국기는 뺍니다.
 export const noFlags = (s) => String(s ?? '').replace(/\p{RI}{2}\s?/gu, '');
+
+// 🎬 시연용 사이트(npm run demo)면 화면 구석에 '시연용' 표시 — 수업용 사이트와 헷갈리지 않게
+export async function markDemoSite() {
+  try {
+    const res = await fetch('/api/info');
+    const info = await res.json();
+    if (!info.demoSite) return;
+    document.title = `[시연용] ${document.title}`;
+    document.body.append(el('div', { class: 'demo-site-badge', title: '기록이 data-demo/ 에 저장되는 시연용 사이트예요', text: '🎬 시연용 사이트' }));
+  } catch { /* 표시만 못 함 */ }
+}

@@ -27,6 +27,8 @@ const PUBLIC = join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 // 교사 비밀번호는 코드에 기본값을 두지 않습니다. (TEACHER_PIN 은 이전 버전 .env 호환용)
 const TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || process.env.TEACHER_PIN || '';
+// 🎬 시연용 사이트(npm run demo)면 화면에 '시연용' 표시
+const DEMO_SITE = process.env.DEMO_SITE === '1';
 
 const store = createStore(process.env.DATA_DIR || join(ROOT, 'data'));
 const auth = createAuth({ secret: store.secret(), ids: config.ids, teacherPassword: TEACHER_PASSWORD });
@@ -561,7 +563,7 @@ const server = http.createServer(async (req, res) => {
     switch (route) {
       case 'GET /api/info':
         return send(res, 200, { title: config.mission.title, subtitle: config.mission.subtitle,
-          teacherLogin: auth.teacherEnabled, ids: config.ids, llm: llmInfo() });
+          teacherLogin: auth.teacherEnabled, ids: config.ids, llm: llmInfo(), demoSite: DEMO_SITE });
       case 'POST /api/login/student': return await loginStudent(req, res);
       case 'POST /api/login/teacher': return await loginTeacher(req, res);
       case 'GET /api/mission': {
@@ -629,7 +631,7 @@ function lanUrls() {
 
 server.listen(PORT, '0.0.0.0', () => {
   const info = llmInfo();
-  console.log(`\n🇺🇳 ${config.mission.title} — 서버 실행 중`);
+  console.log(`\n🇺🇳 ${config.mission.title} — ${DEMO_SITE ? '🎬 시연용 사이트(기록 data-demo/)' : '수업용 사이트'} 실행 중`);
   console.log(`   이 컴퓨터: http://localhost:${PORT}`);
   for (const url of lanUrls()) console.log(`   같은 Wi-Fi 학생 기기: ${url}`);
   console.log(`   교사 화면: 첫 화면에서 [교사] 선택`);

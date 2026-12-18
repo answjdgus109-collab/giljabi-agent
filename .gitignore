@@ -1,5 +1,6 @@
 .env
 data/
+data-demo/
 media/
 node_modules/
 *.log

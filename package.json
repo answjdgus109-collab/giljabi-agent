@@ -6,9 +6,13 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
+    "demo": "node scripts/demo-server.mjs",
+    "both": "node scripts/both.mjs",
     "dev": "node --watch server.js",
     "test": "node test/api.mjs",
-    "demo-data": "node scripts/demo-data.mjs"
+    "demo-data": "node scripts/demo-data.mjs",
+    "reset": "node scripts/reset-data.mjs",
+    "reset:demo": "node scripts/reset-data.mjs --demo"
   },
   "engines": {
     "node": ">=20.12"

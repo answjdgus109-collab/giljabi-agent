@@ -1,9 +1,10 @@
 // 시연용 기록 만들기 — npm run demo-data
-//  가상의 특별보고관 5명의 기록(조사 진행·수첩·AI 가이드 질문·생각 질문지·보고서·우수 보고서)을 data/ 에 넣습니다.
+//  가상의 특별보고관 5명의 기록(조사 진행·수첩·AI 가이드 질문·생각 질문지·보고서·우수 보고서)을 data-demo/ 에 넣습니다.
+//  (시연용 사이트 npm run demo 가 이 폴더를 씁니다. 수업용 사이트의 data/ 는 건드리지 않습니다.)
 //  기록은 실제 앱 코드(서버 API)를 그대로 거쳐 만듭니다: 데모 모드 서버를 임시 폴더로 띄워 입장·조사·질문·보고서 제출·교사 공유를 하고,
 //  그 결과 파일을 data/ 로 복사합니다. AI 키는 쓰지 않습니다(데모 답변).
 //
-//  ⚠️ 서버를 끈 상태에서 실행하세요. 기존 data/ 기록은 data/백업-날짜시각/ 으로 옮겨 둡니다.
+//  ⚠️ 시연용 사이트를 끈 상태에서 실행하세요. 기존 기록은 백업-날짜시각/ 으로 옮겨 둡니다.
 //  모든 인물은 가상의 학생입니다(실명 아님).
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, renameSync, rmSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const TARGET = process.env.DATA_DIR || join(REPO, 'data');
+const TARGET = process.env.DATA_DIR || join(REPO, 'data-demo');
 const PORT = Number(process.env.DEMO_PORT) || 3977;
 const FILES = ['progress.json', 'reports.json', 'featured.json', 'chats.jsonl'];
 const TEMP_PW = `demo-${Date.now()}`;
@@ -227,7 +228,8 @@ async function main() {
   if (backup) console.log(`   기존 기록(${existing.join(', ')})은 ${backup} 으로 옮겨 두었어요.`);
   console.log('\n   별명       재입장 번호   상태');
   for (const p of PEOPLE) console.log(`   ${p.nick.padEnd(6, '　')}  ${p.code}          ${p.state}`);
-  console.log('\n   이제 서버를 켜세요: npm start\n   (시연이 끝나면 data/ 의 progress.json · reports.json · featured.json · chats.jsonl 을 지우면 빈 상태로 돌아가요.)\n');
+  console.log(process.env.DEMO_SITE === '1' ? '\n   이어서 시연용 사이트를 켜요 → http://localhost:3001\n'
+    : '\n   시연용 사이트를 켜세요: npm run demo  →  http://localhost:3001\n   (처음 상태로 되돌리려면 시연용 사이트를 끄고 npm run demo-data 를 다시 실행하세요.)\n');
 }
 
 main().catch((err) => { console.error('❌', err.message); process.exit(1); });

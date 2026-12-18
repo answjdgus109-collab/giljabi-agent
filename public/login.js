@@ -1,4 +1,6 @@
-import { api, session, $ } from './common.js';
+import { api, session, $, markDemoSite } from './common.js';
+
+markDemoSite();
 import { checkNickname } from './nickname.js';
 
 const msg = $('#msg');
