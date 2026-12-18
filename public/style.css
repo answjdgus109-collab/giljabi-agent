@@ -113,6 +113,9 @@ a { color: var(--un); }
   border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fff; min-height: 44px; font-size: 16px;
 }
 .field-row input[type=number] { width: 90px; }
+#by-nick { flex-wrap: nowrap; }
+#by-nick label { flex: none; }
+#by-nick input { flex: 1; min-width: 0; }
 .login-panel input[type=password] { width: 100%; }
 .hint { margin: 0; font-size: 13px; color: var(--muted); }
 .msg { margin: 10px 0 0; min-height: 1.4em; font-size: 14px; color: var(--warn); font-weight: 600; }

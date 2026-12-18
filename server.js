@@ -258,7 +258,7 @@ function teacherReport(req, res, query) {
   requireRole(req, 'teacher');
   const id = String(query.get('id') ?? '');
   const p = progressOf(id);
-  if (!p) throw fail(404, '없는 특별보고관 번호입니다.');
+  if (!p) throw fail(404, '없는 특별보고관입니다.');
   const events = store.readLines('chats.jsonl', 5000).filter((e) => e.who === id);
   send(res, 200, {
     student: teacherRow(p), form: config.report, report: allReports()[id] ?? null, notes: reportNotes(p),
@@ -302,23 +302,32 @@ async function teacherFeature(req, res, action) {
 }
 
 // ── 입장 ─────────────────────────────────────────────
+const AGAIN = '별명으로 다시 입장해 주세요.';
 function requireRole(req, role) {
   const user = auth.fromRequest(req);
-  if (!user || user.role !== role) throw fail(401, role === 'teacher' ? '교사 로그인이 필요합니다.' : '특별보고관 번호로 다시 입장해 주세요.');
-  if (role === 'student' && !progressOf(user.id)) throw fail(401, '특별보고관 번호로 다시 입장해 주세요.');
+  if (!user || user.role !== role) throw fail(401, role === 'teacher' ? '교사 로그인이 필요합니다.' : AGAIN);
+  if (role === 'student' && !progressOf(user.id)) throw fail(401, AGAIN);
   return user;
 }
 
+// 학생 입장: { nickname } (별명) 또는 { id } (모둠 'G3').
+//  같은 별명이면(영문 대소문자 무시) 처음 만든 기록으로 이어 갑니다. 예전 '2-15' 같은 기록도 그 값 그대로 이어집니다.
 async function loginStudent(req, res) {
   const body = await readJson(req);
-  const parsed = auth.parseStudentId(body.id);
-  if (!parsed) return send(res, 400, { error: '특별보고관 번호는 반-번호(예: 2-15) 또는 모둠(예: G3)만 쓸 수 있어요. 이름은 입력하지 않아요.' });
-  const resumed = Boolean(progressOf(parsed.id));
+  const parsed = body.nickname !== undefined ? auth.parseNickname(body.nickname) : auth.parseStudentId(body.id);
+  if (parsed.error) return send(res, 400, { error: parsed.error });
+  if (parsed.kind === 'nick' && checkInput(parsed.id, config).blocked)
+    return send(res, 400, { error: '이 별명은 쓸 수 없어요. 다른 별명을 써 주세요.' });
+  let id = parsed.id;
+  let resumed = false;
   await store.update('progress.json', {}, (all) => {
-    all[parsed.id] ??= { id: parsed.id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
-    all[parsed.id].lastSeen = now();
+    const key = all[id] ? id : Object.keys(all).find((k) => k.toLowerCase() === id.toLowerCase());
+    resumed = Boolean(key);
+    id = key ?? id;
+    all[id] ??= { id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };
+    all[id].lastSeen = now();
   });
-  send(res, 200, { token: auth.issue({ role: 'student', id: parsed.id }), id: parsed.id, kind: parsed.kind, resumed });
+  send(res, 200, { token: auth.issue({ role: 'student', id }), id, kind: progressOf(id).kind, resumed });
 }
 
 async function loginTeacher(req, res) {

@@ -97,12 +97,20 @@ async function stage1() {
     }
     check('[1] 상위 폴더 접근 차단', (await s.get('/..%2f.env.example')).status !== 200);
 
-    for (const bad of ['김철수', '2-15 김철수', '0-3', '21-1', 'G0', '', 'teacher']) {
-      const r = await s.post('/api/login/student', { id: bad });
-      check(`[1] 학생 ID "${bad}" → 400`, r.status === 400, `${r.status}`);
+    for (const bad of ['', '   ', '가', 'ABCDEFGHIJK', '<b>x</b>', 'a&b', '"q"', "it's", 'G5', 'g12']) {
+      const r = await s.post('/api/login/student', { nickname: bad });
+      check(`[1] 별명 "${bad}" → 400`, r.status === 400 && r.json?.error, `${r.status} ${r.json?.error}`);
     }
-    const a = await s.post('/api/login/student', { id: ' ２-１５ ' });
-    check('[1] 학생 입장(전각 숫자·공백 정리) → 2-15', a.status === 200 && a.json.id === '2-15' && a.json.resumed === false && a.json.token, JSON.stringify(a.json));
+    for (const bad of ['G0', 'G21', '']) {
+      const r = await s.post('/api/login/student', { id: bad });
+      check(`[1] 모둠 "${bad}" → 400`, r.status === 400, `${r.status}`);
+    }
+    const one = await s.post('/api/login/student', { nickname: '가' });
+    check('[1] 1자 별명 → 짧은 안내', one.json?.error === '별명은 2자 이상으로 써 주세요.', one.json?.error);
+    const a = await s.post('/api/login/student', { nickname: '  달빛   탐정 ' });
+    check('[1] 별명 입장(앞뒤 공백 제거·가운데 공백 하나로) → 달빛 탐정', a.status === 200 && a.json.id === '달빛 탐정' && a.json.kind === 'nick' && a.json.resumed === false && a.json.token, JSON.stringify(a.json));
+    const old = await s.post('/api/login/student', { id: ' ２-１５ ' });
+    check('[1] 예전 번호 형식 기록(2-15)도 그대로 입장(전각 숫자·공백 정리)', old.status === 200 && old.json.id === '2-15', JSON.stringify(old.json));
     const g = await s.post('/api/login/student', { id: 'g3' });
     check('[1] 모둠 입장 g3 → G3', g.status === 200 && g.json.id === 'G3' && g.json.kind === 'group');
 
@@ -110,7 +118,7 @@ async function stage1() {
     check('[1] 토큰 없이 임무 조회 → 401', (await s.get('/api/mission')).status === 401);
     check('[1] 위조 토큰 → 401', (await s.get('/api/mission', `${T.split('.')[0]}.xxxx`)).status === 401);
     const m = await s.get('/api/mission', T);
-    check('[1] 임무 지령서 내용 · 안전 정규식/AI 원칙은 학생에게 안 보냄', m.status === 200 && m.json.mission?.briefing?.rules?.length >= 3 && !('safety' in m.json) && !('principles' in m.json) && m.json.me?.id === '2-15');
+    check('[1] 임무 지령서 내용 · 안전 정규식/AI 원칙은 학생에게 안 보냄', m.status === 200 && m.json.mission?.briefing?.rules?.length >= 3 && !('safety' in m.json) && !('principles' in m.json) && m.json.me?.id === '달빛 탐정');
     const cmp = m.json.mission?.briefing?.compare;
     const rowText = (lang) => cmp?.rows?.find((r) => r.lang === lang)?.text || '';
     check('[1] 지령서 표현 비교: 영어 원문 "forced to work" · 일본어 働かされた · 한국어 강제로 노역',
@@ -123,10 +131,13 @@ async function stage1() {
 
     const st = await s.post('/api/start', {}, T);
     check('[1] 현지 방문 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
-    const again = await s.post('/api/login/student', { id: '2-15' });
-    check('[1] 같은 번호로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true);
+    const again = await s.post('/api/login/student', { nickname: '달빛 탐정' });
+    check('[1] 같은 별명으로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true && again.json.id === '달빛 탐정');
     const me = await s.get('/api/me', again.json.token);
     check('[1] 이어 하기: 시작 시각 유지', me.json?.startedAt === st.json.startedAt);
+    const fox = await s.post('/api/login/student', { nickname: 'Moon Fox' });
+    const fox2 = await s.post('/api/login/student', { nickname: 'MOON fox' });
+    check('[1] 영문 별명은 대소문자가 달라도 같은 기록으로 이어 하기', fox.json?.resumed === false && fox2.json?.resumed === true && fox2.json.id === 'Moon Fox', JSON.stringify(fox2.json));
 
     const wrong = await s.post('/api/login/teacher', { password: 'nope' });
     check('[1] 교사 비밀번호 틀림 → 401', wrong.status === 401);
@@ -134,7 +145,10 @@ async function stage1() {
     check('[1] 교사 입장 → 토큰', t.status === 200 && t.json.token);
     check('[1] 학생 토큰으로 교사 API → 401', (await s.get('/api/teacher/students', T)).status === 401);
     const list = await s.get('/api/teacher/students', t.json.token);
-    check('[1] 교사: 특별보고관 목록 2명(이름 없음)', list.status === 200 && list.json.students.map((x) => x.id).join() === '2-15,G3' && Array.isArray(list.json.lan), JSON.stringify(list.json?.students));
+    const ids = list.json?.students?.map((x) => x.id) ?? [];
+    const sorted = [...ids].sort((x, y) => x.localeCompare(y, 'ko', { numeric: true }));
+    check('[1] 교사: 특별보고관 목록은 별명·모둠·예전 번호 그대로, 가나다순(실명 없음)', list.status === 200 && ids.length === 4
+      && ['달빛 탐정', 'Moon Fox', 'G3', '2-15'].every((x) => ids.includes(x)) && ids.join() === sorted.join() && Array.isArray(list.json.lan), JSON.stringify(ids));
     check('[1] 교사 토큰으로 학생 API → 401', (await s.get('/api/mission', t.json.token)).status === 401);
 
     for (let i = 0; i < 5; i++) await s.post('/api/login/teacher', { password: 'nope' });
