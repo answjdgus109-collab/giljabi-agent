@@ -862,7 +862,7 @@ function reportView(d) {
   return el('article', { class: 'card report-view' },
     el('p', { class: 'report-doc-title', text: d.form.title }),
     mine && el('p', { class: 'notice ok' }, `🏅 이 보고서가 「${mine.label}」로 전시실에 공유됐어요. `, el('a', { href: '#gallery', text: '전시실 보기 →' })),
-    el('p', { class: 'hint', text: '제출한 보고서예요. 고치고 싶으면 선생님께 돌려받기를 요청하세요.' }),
+    el('p', { class: 'hint', text: '제출한 보고서예요. 고치고 싶으면 선생님께 수정 요청을 부탁하세요.' }),
     el('div', { class: 'report-actions left' },
       el('button', { type: 'button', class: 'btn', text: '📋 보고서 복사 (3차시 패들렛용)', onclick: () => copyReport(d.report.fields) }),
       el('button', { type: 'button', class: 'btn ghost', text: '📄 보고서 미리보기 · 인쇄', onclick: () => openPreview(d.report.fields, false) })),
@@ -913,7 +913,7 @@ async function saveReportForm(submit) {
   }
   const isEmpty = (v) => (Array.isArray(v) ? !v.length : !String(v).trim());
   const empty = R.data.form.fields.filter((x) => x.required && isEmpty(fields[x.key])).map((x) => x.key);
-  if (submit && !empty.length && !confirm('제출하면 선생님께 전달되고, 돌려받기 전까지 고칠 수 없어요. 제출할까요?')) return;
+  if (submit && !empty.length && !confirm('제출하면 선생님께 전달되고, 선생님이 수정 요청을 하기 전까지 고칠 수 없어요. 제출할까요?')) return;
   try {
     const r = await call('/api/report', { method: 'POST', body: { fields, submit } });
     if (r.me && M.data) M.data.me = r.me;

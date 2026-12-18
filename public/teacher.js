@@ -94,7 +94,7 @@ async function openDetail(id, scroll = true) {
           el('p', { class: 'meta' }, fmtTime(r.time), r.mock && el('span', { class: 'badge', text: '데모' }),
             r.replaced && el('span', { class: 'badge', text: '규칙 질문으로 바꿈' })),
           el('ul', {}, ...r.questions.map((q) => el('li', { text: q }))))))
-          : el('p', { class: 'hint', text: '아직 검토관에게 보이지 않았어요.' })),
+          : el('p', { class: 'hint', text: '아직 AI 검토를 받지 않았어요.' })),
       el('div', {},
         el('h3', { text: '📝 보고관 수첩' }),
         el('ol', { class: 'mini-list' }, ...d.notes.map((n) => el('li', {},
@@ -147,16 +147,16 @@ function featureBox(id, d) {
     comment,
     el('div', { class: 'report-actions' },
       d.featured && el('button', { type: 'button', class: 'btn ghost', text: '공유 취소', onclick: () => act('unfeature', id) }),
-      el('button', { type: 'button', class: 'btn ghost', text: '↩️ 돌려보내기 (다시 쓰게)', onclick: () => act('return', id) }),
+      el('button', { type: 'button', class: 'btn ghost', text: '↩️ 수정 요청', onclick: () => act('return', id) }),
       el('button', { type: 'button', class: 'btn', text: d.featured ? '🏅 다시 공유 (수정)' : '🏅 우수 보고서로 공유',
         onclick: () => act('feature', id, { anonymous: anon.checked, comment: comment.value }) })));
 }
 
 async function act(action, id, extra = {}) {
-  if (action === 'return' && !confirm(`특별보고관 ${id}의 보고서를 돌려보낼까요? 학생이 다시 고쳐서 제출할 수 있게 됩니다.`)) return;
+  if (action === 'return' && !confirm(`특별보고관 ${id}에게 보고서 수정을 요청할까요? 학생이 다시 고쳐서 제출할 수 있게 됩니다.`)) return;
   try {
     await call(`/api/teacher/${action}`, { method: 'POST', body: { id, ...extra } });
-    toast({ feature: '🏅 학생 화면 전시실에 공유했어요.', unfeature: '공유를 취소했어요.', return: '↩️ 보고서를 돌려보냈어요.' }[action], 'ok');
+    toast({ feature: '🏅 학생 화면 전시실에 공유했어요.', unfeature: '공유를 취소했어요.', return: '↩️ 수정을 요청했어요. 학생이 고쳐서 다시 제출할 수 있어요.' }[action], 'ok');
     await openDetail(id, false);
     await Promise.all([refresh(), renderFeatured()]);
   } catch (err) { toast(err.message, 'error'); }

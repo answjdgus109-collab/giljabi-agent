@@ -247,7 +247,7 @@ async function saveReport(req, res) {
   const me = summary(progressOf(user.id));
   if (!me.reportUnlocked) return send(res, 423, { error: `${me.reportAfter}곳을 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
   if (reportOf(user.id)?.status === 'submitted')
-    return send(res, 409, { error: '이미 제출한 보고서예요. 고치려면 선생님께 돌려받기를 요청하세요.', me });
+    return send(res, 409, { error: '이미 제출한 보고서예요. 고치려면 선생님께 수정 요청을 부탁하세요.', me });
 
   const fields = {};
   const flags = [];
@@ -411,7 +411,7 @@ async function reviewAction(req, res) {
   if (!me.reportUnlocked) return send(res, 423, { error: `${me.reportAfter}곳을 조사해야 보고서를 검토받을 수 있어요.` });
   if (llmInfo().mode === 'live') {
     const wait = ASK_GAP_MS * 2 - (Date.now() - (lastReview.get(user.id) ?? 0));
-    if (wait > 0) return send(res, 429, { error: `잠깐만요. ${Math.ceil(wait / 1000)}초 뒤에 다시 보여 주세요.` });
+    if (wait > 0) return send(res, 429, { error: `잠깐만요. ${Math.ceil(wait / 1000)}초 뒤에 다시 검토를 받으세요.` });
     lastReview.set(user.id, Date.now());
   }
   const fields = {};
