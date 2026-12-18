@@ -26,6 +26,7 @@
 .bar i:nth-child(2) { background: var(--lav); }
 .bar i:nth-child(3) { background: var(--peach-d); }
 .warn { color: var(--peach-d); font-weight: 700; }
+.ok { color: var(--mint-d); font-weight: 700; }
 
 .flags, .logs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
 .flags li, .logs li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 0.88rem; }
@@ -33,8 +34,21 @@
 .logs li.student { background: #f3fbf7; }
 .logs li.ai { background: #f6f5ff; }
 .logs li.report { background: #fff1e8; }
+.logs li.note { background: #fffbea; border-color: #f1e3a6; }
 .log-head { display: flex; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 0.75rem; margin-bottom: 2px; }
 .log-head .flag { background: var(--peach); color: var(--peach-d); border-radius: 6px; padding: 0 6px; }
+.log-head .judged { border-radius: 6px; padding: 0 6px; font-weight: 700; background: var(--sky); color: #2b6cb0; }
+.log-head .judged.agree { background: var(--mint); color: var(--mint-d); }
+.log-head .judged.disagree { background: var(--rose); color: #b4325a; }
 .log-text { white-space: pre-wrap; word-break: break-word; }
+
+/* ⑥ 모둠별 탐구 노트 */
+.notebooks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.nb-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fffdf9; display: grid; gap: 8px; align-content: start; }
+.nb-card h3 { margin: 0; font-size: 0.95rem; color: var(--lav-d); }
+.nb-field { font-size: 0.85rem; border-left: 3px solid var(--mint-d); padding-left: 8px; }
+.nb-field.empty { border-left-color: var(--line); color: var(--muted); }
+.nb-field p { margin: 2px 0; white-space: pre-wrap; word-break: break-word; }
+.nb-field small { font-size: 0.72rem; }
 
 @media (max-width: 900px) { .t-grid { grid-template-columns: 1fr; } }

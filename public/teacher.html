@@ -43,7 +43,7 @@
       <section class="panel wide">
         <h2>③ 모둠별 탐구 현황 <small class="muted">— 지원 단계 분포 = 과정 평가 근거 (상: 스스로 · 중: 단서 · 하: 선택지)</small></h2>
         <table class="stats">
-          <thead><tr><th>모둠</th><th>학생 발화</th><th>AI 응답</th><th>🤔 스스로</th><th>💡 단서</th><th>☑️ 선택지</th><th>자립도</th><th>⚠️ 표시</th></tr></thead>
+          <thead><tr><th>모둠</th><th>학생 발화</th><th>AI 응답</th><th>🤔 스스로</th><th>💡 단서</th><th>☑️ 선택지</th><th>자립도</th><th title="학생이 AI 응답에 누른 판단">AI 판단 👍/✋/🤔</th><th>노트 n/4</th><th>⚠️ 표시</th></tr></thead>
           <tbody id="stats"></tbody>
         </table>
       </section>
@@ -58,6 +58,11 @@
           <select id="filter"><option value="">전체 모둠</option></select>
         </h2>
         <ul id="logs" class="logs"></ul>
+      </section>
+
+      <section class="panel wide">
+        <h2>⑥ 모둠별 탐구 노트 (평가 근거) <small class="muted">— 학생이 직접 쓴 문제 정의 · 한일 비교 · 해결 방안과 もったいない 宣言 · 실천 다짐 (⑤의 모둠 선택이 함께 적용)</small></h2>
+        <div id="notebooks" class="notebooks"></div>
       </section>
     </div>
   </section>

@@ -10,6 +10,8 @@ let pin = sessionStorage.getItem('giljabi-pin') || '';
 let config = null;
 let lastData = null;
 
+const JUDGE_LABEL = { agree: '👍 동의', disagree: '✋ 반박', unsure: '🤔 모르겠음' };
+
 async function teacherApi(path, body) {
   const res = await fetch(path, {
     method: body ? 'POST' : 'GET',
@@ -22,7 +24,9 @@ async function teacherApi(path, body) {
 }
 
 const agentName = (id) => config.agents.find((a) => a.id === id)?.name ?? id;
+const noteFields = () => config.notebook || [];
 const time = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const selectedGroup = () => Number($('#filter').value);
 
 async function login() {
   pin = $('#pin').value.trim() || pin;
@@ -34,7 +38,11 @@ async function login() {
     $('#dash').classList.remove('hidden');
     $('#lesson-title').textContent = config.lesson.title;
     for (let i = 1; i <= config.groups; i++) $('#filter').append(new Option(`${i}모둠`, i));
-    $('#filter').addEventListener('change', () => lastData && renderLogs(lastData.logs));
+    $('#filter').addEventListener('change', () => {
+      if (!lastData) return;
+      renderLogs(lastData.logs);
+      renderNotebooks(lastData.notebooks);
+    });
     setInterval(() => refresh().catch(() => {}), 3000);
   } catch (err) {
     alert(err.message);
@@ -50,6 +58,7 @@ async function refresh() {
   renderStats(data.stats);
   renderFlags(data.logs);
   renderLogs(data.logs);
+  renderNotebooks(data.notebooks);
 }
 
 function renderStages(active) {
@@ -98,11 +107,12 @@ function renderStats(stats) {
   if (!stats.length) {
     const tr = el('tr');
     const td = el('td', 'muted', '아직 대화가 없어요.');
-    td.colSpan = 8;
+    td.colSpan = 10;
     tr.append(td);
     body.append(tr);
     return;
   }
+  const noteTotal = noteFields().length;
   for (const g of stats) {
     const total = g.levels[1] + g.levels[2] + g.levels[3];
     const bar = el('div', 'bar');
@@ -117,7 +127,12 @@ function renderStats(stats) {
     for (const c of cells) tr.append(el('td', null, c));
     const barTd = el('td');
     barTd.append(bar);
-    tr.append(barTd, el('td', g.flags ? 'warn' : null, g.flags || '-'));
+    const j = g.judge || { agree: 0, disagree: 0, unsure: 0 };
+    const judgeTd = el('td', null, `${j.agree} / ${j.disagree} / ${j.unsure}`);
+    judgeTd.title = '학생이 AI 응답에 대해 누른 판단: 👍 동의 / ✋ 반박 / 🤔 모르겠음';
+    const notes = g.notes ?? 0;
+    const noteTd = el('td', noteTotal && notes >= noteTotal ? 'ok' : null, `${notes}/${noteTotal}`);
+    tr.append(barTd, judgeTd, noteTd, el('td', g.flags ? 'warn' : null, g.flags || '-'));
     body.append(tr);
   }
 }
@@ -125,11 +140,15 @@ function renderStats(stats) {
 function logItem(log) {
   const li = el('li', log.role);
   const head = el('div', 'log-head');
-  const who = log.role === 'ai' ? '🤖 AI' : log.role === 'report' ? '🚩 신고' : `🙋 ${log.nickname || '학생'}`;
-  head.append(el('span', null, time(log.time)), el('span', null, `${log.group}모둠`), el('span', null, who),
-    el('span', null, agentName(log.agentId)));
+  const who = log.role === 'ai' ? '🤖 AI'
+    : log.role === 'report' ? '🚩 신고'
+      : log.role === 'note' ? `📓 노트 · ${log.nickname || '학생'}`
+        : `🙋 ${log.nickname || '학생'}`;
+  head.append(el('span', null, time(log.time)), el('span', null, `${log.group}모둠`), el('span', null, who));
+  if (log.role !== 'note') head.append(el('span', null, agentName(log.agentId)));
   if (log.role === 'student' && log.hintLevel) head.append(el('span', null, ['', '🤔', '💡', '☑️'][log.hintLevel]));
   if (log.mock) head.append(el('span', null, '데모'));
+  if (log.role === 'ai' && log.judgment) head.append(el('span', `judged ${log.judgment}`, `학생 판단: ${JUDGE_LABEL[log.judgment] ?? log.judgment}`));
   for (const f of log.flags) head.append(el('span', 'flag', f));
   li.append(head, el('div', 'log-text', log.text));
   return li;
@@ -145,11 +164,39 @@ function renderFlags(logs) {
 
 function renderLogs(logs) {
   const box = $('#logs');
-  const g = Number($('#filter').value);
+  const g = selectedGroup();
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.replaceChildren();
   for (const l of logs.filter((x) => !g || x.group === g).slice(-80)) box.append(logItem(l));
   if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function renderNotebooks(notebooks = {}) {
+  const box = $('#notebooks');
+  box.replaceChildren();
+  const fields = noteFields();
+  const filter = selectedGroup();
+  const groups = Object.keys(notebooks).map(Number)
+    .filter((g) => (!filter || g === filter) && Object.values(notebooks[g] || {}).some((n) => n?.text))
+    .sort((a, b) => a - b);
+  if (!groups.length) {
+    box.append(el('p', 'muted', '아직 저장된 탐구 노트가 없어요. 학생이 노트를 저장하면 모둠별로 여기에 모입니다.'));
+    return;
+  }
+  for (const g of groups) {
+    const note = notebooks[g];
+    const done = fields.filter((f) => note[f.id]?.text).length;
+    const card = el('article', 'nb-card');
+    card.append(el('h3', null, `${g}모둠 · ${done}/${fields.length}칸`));
+    for (const f of fields) {
+      const n = note[f.id];
+      const item = el('div', `nb-field${n?.text ? '' : ' empty'}`);
+      item.append(el('b', null, f.label), el('p', null, n?.text || '(아직 안 씀)'));
+      if (n?.text) item.append(el('small', 'muted', `✍️ ${n.by || '모둠'} · ${time(n.time)}`));
+      card.append(item);
+    }
+    box.append(card);
+  }
 }
 
 $('#export').addEventListener('click', async (e) => {

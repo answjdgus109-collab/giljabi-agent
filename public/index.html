@@ -24,6 +24,7 @@
       <ul class="rules">
         <li>🔒 이름·전화번호·주소 같은 개인정보는 쓰지 않아요.</li>
         <li>🙋 AI는 정답을 알려 주지 않아요. 생각은 여러분이 해요.</li>
+        <li>✍️ AI에게 묻기 전에 탐구 노트에 우리 생각을 먼저 적어요.</li>
         <li>🚩 이상한 답을 하면 신고 버튼을 눌러 선생님께 알려요.</li>
       </ul>
     </div>
@@ -52,6 +53,7 @@
         <div id="agent-head" class="agent-head"></div>
         <div id="messages" class="messages" aria-live="polite"></div>
         <div id="locked" class="locked hidden">🔒 선생님이 이 단계를 열면 사용할 수 있어요.</div>
+        <div id="need-note" class="locked note-gate hidden"></div>
 
         <form id="composer" class="composer">
           <fieldset id="levels" class="levels">
@@ -68,6 +70,17 @@
           <button id="save-log" class="ghost">📄 내 대화 기록 저장 (패들렛 업로드용)</button>
         </div>
       </section>
+
+      <aside class="side" aria-label="탐구 노트와 자료">
+        <section class="side-card">
+          <h3>📓 우리 모둠 탐구 노트 <small class="muted">— AI가 아니라 우리가 써요</small></h3>
+          <div id="notebook" class="notebook"></div>
+        </section>
+        <section class="side-card">
+          <h3>📚 자료 카드 <small class="muted">— 선생님이 준 일본어 자료</small></h3>
+          <div id="resources" class="resources"></div>
+        </section>
+      </aside>
     </div>
   </section>
 

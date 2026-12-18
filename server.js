@@ -23,7 +23,8 @@ const MAX_HISTORY = 12;
 
 mkdirSync(DATA, { recursive: true });
 
-const state = { activeStage: 'all', logs: [] };
+const state = { activeStage: 'all', logs: [], notebooks: {} };
+const JUDGMENTS = { agree: '👍 동의', disagree: '✋ 반박', unsure: '🤔 모르겠음' };
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -64,21 +65,29 @@ const isTeacher = (req) => req.headers['x-teacher-pin'] === TEACHER_PIN;
 const agentById = (id) => lesson.agents.find((a) => a.id === id);
 const stageOpen = (agent) => state.activeStage === 'all' || state.activeStage === agent.stage;
 const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
+const groupOf = (v) => Math.max(1, Math.min(lesson.groups, Number(v) || 1));
+const notebookOf = (group) => (state.notebooks[group] ??= {});
 
 function publicConfig() {
   const agents = lesson.agents.map(({ prompt, ...rest }) => rest);
   return { team: lesson.team, lesson: lesson.lesson, stages: lesson.stages, agents,
+    notebook: lesson.notebook || [], resources: lesson.resources || [],
     hintLevels: lesson.hintLevels, groups: lesson.groups, llm: llmInfo() };
 }
 
 function stats() {
   const byGroup = {};
+  const row = (group) => (byGroup[group] ??= { group, student: 0, ai: 0, levels: { 1: 0, 2: 0, 3: 0 }, flags: 0,
+    judge: { agree: 0, disagree: 0, unsure: 0 }, notes: 0 });
   for (const log of state.logs) {
-    const g = (byGroup[log.group] ??= { group: log.group, student: 0, ai: 0, levels: { 1: 0, 2: 0, 3: 0 }, flags: 0 });
+    if (log.role === 'note') { row(log.group); continue; }
+    const g = row(log.group);
     if (log.role === 'student') { g.student++; if (log.hintLevel) g.levels[log.hintLevel]++; }
-    if (log.role === 'ai') g.ai++;
+    if (log.role === 'ai') { g.ai++; if (log.judgment) g.judge[log.judgment]++; }
     g.flags += log.flags.length;
   }
+  for (const [group, note] of Object.entries(state.notebooks))
+    row(Number(group)).notes = Object.values(note).filter((n) => n.text).length;
   return Object.values(byGroup).sort((a, b) => a.group - b.group);
 }
 
@@ -88,7 +97,12 @@ async function handleChat(req, res) {
   if (!agent) return send(res, 400, { error: '알 수 없는 기능입니다.' });
   if (!stageOpen(agent)) return send(res, 403, { error: '선생님이 아직 이 단계를 열지 않았어요.' });
 
-  const group = Math.max(1, Math.min(lesson.groups, Number(body.group) || 1));
+  const group = groupOf(body.group);
+  const notebook = notebookOf(group);
+  if (agent.requireNote && !notebook[agent.requireNote]?.text) {
+    const field = lesson.notebook.find((f) => f.id === agent.requireNote);
+    return send(res, 409, { error: `먼저 탐구 노트 「${field?.label ?? agent.requireNote}」에 우리 모둠 생각을 적고 저장해 주세요.` });
+  }
   const nickname = cleanText(body.nickname, 12);
   const hintLevel = [1, 2, 3].includes(Number(body.hintLevel)) ? Number(body.hintLevel) : 1;
   const history = (Array.isArray(body.messages) ? body.messages : [])
@@ -103,7 +117,8 @@ async function handleChat(req, res) {
   record({ ...base, role: 'student', text: maskPII(last.content), flags: input.flags });
   if (input.blocked) return send(res, 200, { blocked: true, reply: input.message, flags: input.flags });
 
-  const system = buildSystemPrompt(lesson, agent, hintLevel);
+  const system = buildSystemPrompt(lesson, agent, hintLevel, Object.fromEntries(
+    Object.entries(notebook).map(([k, v]) => [k, { text: v.text }])));
   const result = await chat(system, history, { agentId: agent.id, hintLevel, answerRequest: input.flags.includes('정답 요청') });
   const output = checkOutput(result.text);
   const flags = [...output.flags];
@@ -124,11 +139,35 @@ async function handleReport(req, res) {
   send(res, 200, { ok: true });
 }
 
+async function handleNotebook(req, res) {
+  const body = await readJson(req);
+  const field = (lesson.notebook || []).find((f) => f.id === body.field);
+  if (!field) return send(res, 400, { error: '알 수 없는 노트 칸입니다.' });
+  const group = groupOf(body.group);
+  const nickname = cleanText(body.nickname, 12);
+  const text = cleanText(body.text, 600);
+  const input = checkInput(text);
+  if (input.blocked) return send(res, 422, { error: input.message, flags: input.flags });
+  const note = { text, by: nickname, time: new Date().toISOString() };
+  notebookOf(group)[field.id] = note;
+  record({ group, nickname, agentId: field.id, role: 'note', text: `${field.label}\n${text}` });
+  send(res, 200, { ok: true, note });
+}
+
+async function handleJudge(req, res) {
+  const body = await readJson(req);
+  if (!JUDGMENTS[body.judgment]) return send(res, 400, { error: '알 수 없는 판단입니다.' });
+  const target = state.logs.find((l) => l.id === body.messageId && l.role === 'ai');
+  if (!target) return send(res, 404, { error: '응답을 찾을 수 없어요.' });
+  target.judgment = body.judgment;
+  send(res, 200, { ok: true });
+}
+
 function toCsv(rows) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['시간', '모둠', '닉네임', '기능', '역할', '지원단계', '내용', '표시'];
+  const head = ['시간', '모둠', '닉네임', '기능', '역할', '지원단계', '내용', '학생 판단', '표시'];
   const lines = rows.map((r) => [r.time, r.group, r.nickname, agentById(r.agentId)?.name ?? r.agentId,
-    r.role, r.hintLevel ?? '', r.text, r.flags.join('|')].map(esc).join(','));
+    r.role, r.hintLevel ?? '', r.text, JUDGMENTS[r.judgment] ?? '', r.flags.join('|')].map(esc).join(','));
   return '\uFEFF' + [head.map(esc).join(','), ...lines].join('\r\n');
 }
 
@@ -145,17 +184,23 @@ async function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
   try {
     if (req.method === 'GET' && pathname === '/api/config') return send(res, 200, publicConfig());
-    if (req.method === 'GET' && pathname === '/api/state') return send(res, 200, { activeStage: state.activeStage });
+    if (req.method === 'GET' && pathname === '/api/state') {
+      const group = searchParams.get('group');
+      return send(res, 200, { activeStage: state.activeStage, notebook: group ? notebookOf(groupOf(group)) : undefined });
+    }
     if (req.method === 'POST' && pathname === '/api/chat') return await handleChat(req, res);
     if (req.method === 'POST' && pathname === '/api/report') return await handleReport(req, res);
+    if (req.method === 'POST' && pathname === '/api/notebook') return await handleNotebook(req, res);
+    if (req.method === 'POST' && pathname === '/api/judge') return await handleJudge(req, res);
 
     if (pathname.startsWith('/api/teacher/')) {
       if (!isTeacher(req)) return send(res, 401, { error: 'PIN이 올바르지 않습니다.' });
       if (req.method === 'GET' && pathname === '/api/teacher/data')
-        return send(res, 200, { activeStage: state.activeStage, stats: stats(), logs: state.logs.slice(-300), llm: llmInfo(), lan: lanUrls() });
+        return send(res, 200, { activeStage: state.activeStage, stats: stats(), logs: state.logs.slice(-300),
+          notebooks: state.notebooks, llm: llmInfo(), lan: lanUrls() });
       if (req.method === 'POST' && pathname === '/api/teacher/stage') {
         const { stage } = await readJson(req);
         if (stage !== 'all' && !lesson.stages.some((s) => s.id === stage)) return send(res, 400, { error: 'bad stage' });

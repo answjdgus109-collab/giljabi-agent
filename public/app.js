@@ -14,6 +14,9 @@ const app = {
   hintLevel: 1,
   activeStage: 'all',
   threads: {}, // agentId -> [{role, content, id, level, mock}]
+  notebook: {}, // fieldId -> {text, by, time} (모둠 공유)
+  noteRefs: {}, // fieldId -> {box, area, meta}
+  dirty: new Set(),
   busy: false,
 };
 
@@ -22,7 +25,7 @@ async function api(path, body) {
     ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     : undefined);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `요청 실패 (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `요청 실패 (${res.status})`), { status: res.status });
   return data;
 }
 
@@ -38,6 +41,13 @@ const agent = () => app.config.agents.find((a) => a.id === app.agentId);
 const isOpen = (a) => app.activeStage === 'all' || app.activeStage === a.stage;
 const goalText = (a) => (a.goal ? `목표 ${a.goal}` : '전체 목표');
 const stageName = (id) => app.config.stages.find((s) => s.id === id)?.name ?? '';
+const noteField = (id) => app.config.notebook.find((f) => f.id === id);
+const needsNote = (a) => Boolean(a.requireNote && !app.notebook[a.requireNote]?.text);
+const JUDGE = [
+  { id: 'agree', label: '👍 동의' },
+  { id: 'disagree', label: '✋ 반박' },
+  { id: 'unsure', label: '🤔 모르겠음' },
+];
 
 // ── 입장 ────────────────────────────────────────────
 async function init() {
@@ -70,6 +80,8 @@ function enter() {
   badge.classList.toggle('demo', llm.mode !== 'live');
 
   renderLevels();
+  buildNotebook();
+  renderResources();
   app.agentId = app.config.agents[0].id;
   renderAll();
   pollState();
@@ -78,7 +90,12 @@ function enter() {
 
 async function pollState() {
   try {
-    const { activeStage } = await api('/api/state');
+    const { activeStage, notebook } = await api(`/api/state?group=${app.group}`);
+    if (notebook && JSON.stringify(notebook) !== JSON.stringify(app.notebook)) {
+      app.notebook = notebook;
+      updateNotebook();
+      if (!app.busy) renderChat();
+    }
     if (activeStage !== app.activeStage) {
       app.activeStage = activeStage;
       const opened = app.config.agents.find((a) => a.stage === activeStage);
@@ -93,6 +110,7 @@ function renderAll() {
   renderFlow();
   renderAgents();
   renderChat();
+  updateNotebook();
 }
 
 function renderFlow() {
@@ -163,9 +181,14 @@ function renderChat() {
   box.scrollTop = box.scrollHeight;
 
   const open = isOpen(a);
+  const gate = open && needsNote(a);
   $('#locked').classList.toggle('hidden', open);
-  $('#composer').classList.toggle('disabled', !open);
-  for (const c of $('#composer').querySelectorAll('textarea, button, input')) c.disabled = !open || app.busy;
+  const needNote = $('#need-note');
+  needNote.classList.toggle('hidden', !gate);
+  if (gate) needNote.textContent = `✍️ AI보다 우리 생각이 먼저! 오른쪽 탐구 노트 「${noteField(a.requireNote)?.label}」을 먼저 쓰고 저장하면 대화할 수 있어요.`;
+  const usable = open && !gate;
+  $('#composer').classList.toggle('disabled', !usable);
+  for (const c of $('#composer').querySelectorAll('textarea, button, input')) c.disabled = !usable || app.busy;
   $('#input').placeholder = a.lang === 'ja'
     ? 'にほんごで かいて みよう！(Enter 보내기)'
     : '내 생각을 적어 보세요 (Enter 보내기 · Shift+Enter 줄바꿈)';
@@ -194,7 +217,94 @@ function renderMessage(m, a) {
     }
   }
   if (meta.childNodes.length) row.append(meta);
+  if (m.role === 'assistant' && a.judge && m.id && !m.blocked) {
+    const judge = el('div', 'judge');
+    judge.append(el('span', null, '이 말에 대한 내 판단:'));
+    for (const j of JUDGE) {
+      const b = el('button', `mini${m.judgment === j.id ? ' on' : ''}`, j.label);
+      b.type = 'button';
+      b.addEventListener('click', () => judgeMessage(m, j.id));
+      judge.append(b);
+    }
+    row.append(judge);
+  }
   return row;
+}
+
+// ── 탐구 노트 · 자료 카드 ───────────────────────────
+function buildNotebook() {
+  const box = $('#notebook');
+  box.replaceChildren();
+  for (const f of app.config.notebook) {
+    const item = el('div', 'note');
+    const head = el('div', 'note-head');
+    head.append(el('b', null, f.label), el('small', 'muted', stageName(f.stage)));
+    const area = el('textarea');
+    area.rows = 3;
+    area.maxLength = 600;
+    area.placeholder = f.placeholder;
+    area.addEventListener('input', () => { app.dirty.add(f.id); item.classList.add('dirty'); });
+    const foot = el('div', 'note-foot');
+    const meta = el('small', 'muted', '');
+    const save = el('button', 'mini', '💾 저장');
+    save.type = 'button';
+    save.addEventListener('click', () => saveNote(f, area, save));
+    foot.append(meta, save);
+    item.append(head, area, foot);
+    box.append(item);
+    app.noteRefs[f.id] = { item, area, meta };
+  }
+}
+
+function updateNotebook() {
+  const current = agent()?.stage;
+  for (const f of app.config.notebook) {
+    const ref = app.noteRefs[f.id];
+    if (!ref) continue;
+    const note = app.notebook[f.id];
+    ref.item.classList.toggle('current', f.stage === current);
+    if (!app.dirty.has(f.id) && document.activeElement !== ref.area) ref.area.value = note?.text ?? '';
+    ref.meta.textContent = note?.text
+      ? `✅ ${note.by || '모둠'} · ${new Date(note.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 저장`
+      : '아직 안 썼어요';
+  }
+}
+
+async function saveNote(f, area, btn) {
+  const text = area.value.trim();
+  if (!text) return toast('먼저 우리 모둠 생각을 적어 주세요.');
+  btn.disabled = true;
+  try {
+    const { note } = await api('/api/notebook', { group: app.group, nickname: app.nickname, field: f.id, text });
+    app.notebook[f.id] = note;
+    app.dirty.delete(f.id);
+    app.noteRefs[f.id].item.classList.remove('dirty');
+    updateNotebook();
+    renderChat();
+    toast('탐구 노트를 저장했어요. 모둠 친구들 화면에도 보여요.');
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; }
+}
+
+function renderResources() {
+  const box = $('#resources');
+  box.replaceChildren();
+  for (const r of app.config.resources) {
+    const card = el('details', 'res');
+    const sum = el('summary');
+    sum.append(el('b', null, r.id), el('span', null, ` ${r.title}`));
+    const ja = el('p', 'res-ja', r.ja);
+    ja.lang = 'ja';
+    const tools = el('div', 'res-tools');
+    const speak = el('button', 'mini', '🔊 듣기');
+    speak.type = 'button';
+    speak.addEventListener('click', () => say(r.ja, 'ja'));
+    const words = el('details', 'res-words');
+    words.append(el('summary', null, '💡 단어 힌트'), el('p', null, r.words));
+    tools.append(speak);
+    card.append(sum, ja, tools, words, el('small', 'muted', `출처: ${r.source}`));
+    box.append(card);
+  }
 }
 
 // ── 대화 ────────────────────────────────────────────
@@ -202,7 +312,7 @@ async function sendMessage(e) {
   e?.preventDefault();
   const a = agent();
   const text = $('#input').value.trim();
-  if (!text || app.busy || !isOpen(a)) return;
+  if (!text || app.busy || !isOpen(a) || needsNote(a)) return;
 
   const thread = app.threads[a.id];
   thread.push({ role: 'user', content: text, level: app.hintLevel });
@@ -227,13 +337,33 @@ async function sendMessage(e) {
       if (a.lang === 'ja' && $('#auto-voice')?.checked) say(data.reply, 'ja');
     }
   } catch (err) {
-    thread.push({ role: 'assistant', content: `⚠️ ${err.message}`, blocked: true });
+    if (err.status === 409) {
+      // 탐구 노트가 비어 있음(다른 기기와 동기화 지연 등) → 메시지를 되돌리고 노트부터 쓰게 안내
+      thread.pop();
+      $('#input').value = text;
+      toast(err.message);
+      pollState();
+    } else {
+      thread.push({ role: 'assistant', content: `⚠️ ${err.message}`, blocked: true });
+    }
   } finally {
     app.busy = false;
     setLevel(1); // 다음 질문은 다시 '스스로 생각하기'부터
     renderChat();
     $('#input').focus();
   }
+}
+
+async function judgeMessage(m, judgment) {
+  try {
+    await api('/api/judge', { group: app.group, messageId: m.id, judgment });
+    m.judgment = judgment;
+    renderChat();
+    if (judgment === 'disagree') {
+      $('#input').value = '제 생각은 달라요. 왜냐하면 ';
+      $('#input').focus();
+    }
+  } catch (err) { toast(err.message); }
 }
 
 async function reportMessage(m, a) {
@@ -281,13 +411,17 @@ function setupMic() {
 // ── 기록 저장 ───────────────────────────────────────
 function saveLog() {
   const lines = [`[길잡이 AI 탐구 도우미 대화 기록] ${app.group}모둠 · ${app.nickname} · ${new Date().toLocaleString('ko-KR')}`, ''];
+  lines.push('■ 우리 모둠 탐구 노트');
+  for (const f of app.config.notebook) lines.push(`${f.label}: ${app.notebook[f.id]?.text ?? '(안 씀)'}`);
+  lines.push('');
   for (const a of app.config.agents) {
     const thread = (app.threads[a.id] || []).filter((m) => !m.greeting);
     if (!thread.length) continue;
     lines.push(`■ ${a.no} ${a.name}`);
     for (const m of thread) {
       const lv = m.level ? ` [${app.config.hintLevels.find((h) => h.level === m.level).label}]` : '';
-      lines.push(`${m.role === 'user' ? '나' : 'AI'}${lv}: ${m.content}`);
+      const jd = m.judgment ? ` (내 판단: ${JUDGE.find((j) => j.id === m.judgment).label})` : '';
+      lines.push(`${m.role === 'user' ? '나' : 'AI'}${lv}: ${m.content}${jd}`);
     }
     lines.push('');
   }

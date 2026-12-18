@@ -75,7 +75,7 @@ button.ghost:hover { border-color: var(--lav); color: var(--lav-d); }
 .step.current { border-color: var(--lav); }
 .step.active { background: var(--sky); }
 
-.layout { flex: 1; display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 0 20px 20px; min-height: 0; }
+.layout { flex: 1; display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; gap: 16px; padding: 0 20px 20px; min-height: 0; }
 
 .agents { display: grid; gap: 10px; align-content: start; overflow: auto; }
 .agent-card { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; text-align: left;
@@ -134,9 +134,41 @@ button.ghost:hover { border-color: var(--lav); color: var(--lav-d); }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff;
   padding: 10px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 10; }
 
+/* AI 응답 판단 */
+.judge { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; font-size: 0.75rem; color: var(--muted); }
+.judge .mini.on { background: var(--lav-d); color: #fff; border-color: var(--lav-d); }
+.note-gate { background: #eef7ff; color: #2b6cb0; }
+
+/* 탐구 노트 · 자료 카드 */
+.side { display: grid; gap: 12px; align-content: start; overflow-y: auto; min-height: 0; }
+.side-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; }
+.side-card h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.side-card h3 small { font-weight: 500; font-size: 0.75rem; }
+.notebook { display: grid; gap: 10px; }
+.note { border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+.note.current { border-color: var(--mint-d); background: #f3fbf7; }
+.note.dirty { border-style: dashed; }
+.note-head { display: flex; justify-content: space-between; gap: 6px; font-size: 0.85rem; }
+.note textarea { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 0.85rem; }
+.note-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.75rem; }
+.resources { display: grid; gap: 6px; }
+.res { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 0.85rem; }
+.res summary { cursor: pointer; }
+.res summary b { color: var(--lav-d); }
+.res-ja { margin: 6px 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.7; }
+.res-tools { display: flex; gap: 6px; }
+.res-words { margin: 4px 0; color: var(--muted); }
+.res-words p { margin: 2px 0 0; }
+
+@media (max-width: 1180px) {
+  .layout { grid-template-columns: 220px minmax(0, 1fr); }
+  .side { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; overflow: visible; }
+}
+
 @media (max-width: 820px) {
   .flow { grid-template-columns: repeat(5, minmax(90px, 1fr)); overflow-x: auto; }
   .layout { grid-template-columns: 1fr; }
+  .side { grid-template-columns: 1fr; }
   .agents { grid-template-columns: repeat(2, 1fr); }
   .msg { max-width: 92%; }
   .top .me #me-label { display: none; }
