@@ -262,10 +262,20 @@ function steps(s) {
     }, el('b', { text: x.ok ? '✓' : x.n }), el('span', { text: x.text }))));
 }
 
+// 해설 바로 아래 '📎 출처: 기관 · 자료명 (날짜) ↗' 한 줄(새 탭). 말풍선에는 기관 이름만 짧게 붙입니다.
+const citeLabel = (c) => `${c.org} · ${c.title}${c.date ? ` (${c.date})` : ''} ↗`;
+const orgsOf = (list = []) => [...new Set(list.map((c) => noFlags(c.org)))].join(' · ');
+function leadSrc(d) {
+  const list = d.leadSources ?? [];
+  return list.length ? el('p', { class: 'lead-src' }, el('span', { text: '📎 출처: ' }),
+    list.flatMap((c, i) => [i ? ' / ' : null, link(c.url, citeLabel(c))])) : null;
+}
+
 function sideBox(s, side) {
   const info = SIDE[side];
   const heard = Boolean(stateOf(s.id)[side]);
-  const lead = el('p', { class: 'lead', hidden: !heard, text: s[side].lead });
+  const lead = el('div', { class: 'lead-wrap', hidden: !heard },
+    el('p', { class: 'lead', text: s[side].lead }), leadSrc(s[side]));
   const btn = el('button', { type: 'button', class: `btn listen ${side}`, text: heard ? '🔊 다시 듣기' : '🔊 해설 듣기',
     onclick: () => listen(s, side, btn, lead) });
   return el('section', { class: `box side ${side}${heard ? ' heard' : ''}` },
@@ -277,7 +287,7 @@ async function listen(s, side, btn, lead) {
   lead.hidden = false;
   btn.textContent = '🔊 다시 듣기';
   btn.closest('.side')?.classList.add('heard');
-  M.map?.say(side, s[side].lead);
+  M.map?.say(side, s[side].lead, orgsOf(s[side].leadSources));
   if (stateOf(s.id)[side]) return;
   try { applyResult(s.id, await call('/api/spot/view', { method: 'POST', body: { spot: s.id, side } })); }
   catch (err) { toast(err.message, 'error'); }
@@ -348,7 +358,7 @@ async function ask(s, text, form) {
     Object.assign(item, { pending: false, answer: r.answer, sources: r.sources, mock: r.mock, kind: r.kind });
     M.asks[s.id].push(item);
     form.querySelector('input').value = '';
-    if (M.current === s.id) M.map?.say(side, bubbleText(r.answer));
+    if (M.current === s.id) M.map?.say(side, bubbleText(r.answer), orgsOf(r.sources));
     const fresh = qaItem(item);
     li.replaceWith(fresh); li = fresh;
     li.scrollIntoView({ block: 'nearest' });

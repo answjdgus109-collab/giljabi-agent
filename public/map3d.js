@@ -401,11 +401,18 @@ export function createMap({ container, layer, spots, onPin }) {
     const yaw = Math.atan2(dx, -dz);
     animateTo({ yaw, pitch: gazePitch(av, Math.hypot(dx, dz)) }, LOOK_MS, 'look');
   }
-  function say(side, text) {
+  // src: 말풍선 끝에 붙이는 짧은 출처('— 출처: 기관'). 본문은 줄 수를 제한해도 출처 줄은 항상 보입니다.
+  function say(side, text, src = '') {
     if (mode === 'overview') return;
     quiet();
     const av = avatars[side];
-    av.bubble.textContent = text;
+    const body = document.createElement('span'); body.className = 'bubble-text'; body.textContent = text;
+    av.bubble.append(body);
+    if (src) {
+      const cite = document.createElement('span'); cite.className = 'bubble-src'; cite.textContent = `— 출처: ${src}`;
+      cite.title = cite.textContent;
+      av.bubble.append(cite);
+    }
     av.tag.classList.add('speaking');
     av.g.scale.setScalar(1.08);
     av.mats.forEach((m) => m.emissive.setHex(0x262626));

@@ -268,12 +268,19 @@ a { color: var(--un); }
 .avatar-tag .bubble {
   order: -1; flex-basis: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 8px 12px; text-align: left;
   background: #fff; color: var(--ink); border-radius: 12px; border-top: 3px solid var(--kr); box-shadow: var(--shadow);
-  font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 13px; line-height: 1.5;
+}
+.avatar-tag .bubble-text { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.avatar-tag .bubble-src {
+  display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .avatar-tag.jp .bubble { border-top-color: var(--jp); }
 .avatar-tag:not(.speaking) .bubble { display: none; }
-/* 화면이 낮을 때(휴대폰에서 패널이 열림)도 말풍선은 작게 2줄 보여 줌 */
-.avatar-tag.compact .bubble { padding: 4px 8px; margin-bottom: 4px; font-size: 11.5px; line-height: 1.4; border-top-width: 2px; -webkit-line-clamp: 2; }
+/* 화면이 낮을 때(휴대폰에서 패널이 열림)도 말풍선은 작게 2줄 + 출처 한 줄 보여 줌 */
+.avatar-tag.compact .bubble { padding: 4px 8px; margin-bottom: 4px; font-size: 11.5px; line-height: 1.4; border-top-width: 2px; }
+.avatar-tag.compact .bubble-text { -webkit-line-clamp: 2; }
+.avatar-tag.compact .bubble-src { margin-top: 1px; font-size: 10.5px; }
 
 /* 위 반투명 바 하나: [장소명 · 다음 할 일 | 조사 n/5 | 보고서] / [섬 전체 | ①~⑤ 칩 | ◀ ▶] */
 .hud { position: absolute; z-index: 3; top: 10px; left: 10px; right: calc(var(--inset-r) + 10px); pointer-events: none; }
@@ -401,6 +408,9 @@ a { color: var(--un); }
 .btn.listen.kr { background: var(--kr); }
 .btn.listen.jp { background: var(--jp); }
 .box.side .lead { margin: 0; font-size: 14px; line-height: 1.65; }
+.box.side .lead-src { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.box.side .lead-src a { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.box.side .lead-src a:hover { color: var(--sea); }
 
 /* ② 해설자에게 질문 */
 .box.ask-box { border-left: 4px solid var(--un); display: grid; gap: 8px; }
@@ -672,9 +682,11 @@ body[data-view="map"] #toast { top: var(--toast-top, 180px); bottom: auto; left:
   .btn.listen { padding: 8px 6px; font-size: 14px; }
   .avatar-tag { width: 172px; }
   .avatar-tag b { font-size: 11px; padding-right: 8px; }
-  .avatar-tag .bubble { font-size: 12px; -webkit-line-clamp: 4; }
+  .avatar-tag .bubble { font-size: 12px; }
+  .avatar-tag .bubble-text { -webkit-line-clamp: 4; }
   .avatar-tag.compact { width: 150px; }
-  .avatar-tag.compact .bubble { font-size: 11px; -webkit-line-clamp: 2; }
+  .avatar-tag.compact .bubble { font-size: 11px; }
+  .avatar-tag.compact .bubble-text { -webkit-line-clamp: 2; }
   .page-wrap { padding: 12px 10px 40px; }
   .page-head h2 { font-size: 20px; }
   .report-grid { grid-template-columns: minmax(0, 1fr); }

@@ -167,6 +167,17 @@ async function stage2() {
     check('[2] 일본어 읽기 미션 없음(문화·역사 수업)', list.length && list.every((x) => !('mission' in x)) && !('mission' in spots[0]));
     check('[2] 화면용 장소 이름은 한국어(ko·about), 일본어 표기는 데이터로만', list.every((x) => x.ko && x.about && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(x.ko + x.about)));
     check('[2] 일본 측: 정부 원문 한 문장 + 출처', list.every((x) => x.jp.original?.ja && x.jp.original.source?.url));
+    // 기본 해설(lead)에도 출처: 모든 장소·양측 lead 에 leadSources 가 있고, 그 url 은 그 장소의 같은 측 카드나 공통 확인 사실에 있어야 함
+    const badLead = list.flatMap((x) => ['kr', 'jp'].flatMap((side) => {
+      const d = x[side];
+      const urls = new Set([x.fact?.source?.url, d.original?.source?.url, ...(d.sources ?? []).map((c) => c.url)].filter(Boolean));
+      const ls = d.leadSources ?? [];
+      if (!d.lead || !ls.length) return [`${x.id}${side}: 출처 없음`];
+      return ls.filter((c) => !c.url || !urls.has(c.url) || !c.org || !c.title).map((c) => `${x.id}${side}: ${c.url}`);
+    }));
+    check('[2] 기본 해설마다 출처(leadSources) — 그 장소의 같은 측 카드·공통 사실 url', list.length === 5 && !badLead.length, badLead.join(', '));
+    check('[2] 해설 출처 표기는 한국어(기관·자료명에 일본 가나 없음)', list.every((x) => ['kr', 'jp'].every((side) => (x[side].leadSources ?? [])
+      .every((c) => !/[\u3040-\u30ff]/.test(c.org + c.title)))));
     check('[2] 출처 없는 "약 1,300명 사망" 수치 없음', !/1,?300/.test(JSON.stringify(sp.json)));
     check('[2] 360° 실제 현장 링크(키 없음)', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=pano/.test(sp.json?.links?.pano ?? '') && !/key=/.test(sp.json.links.pano));
 
