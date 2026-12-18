@@ -40,7 +40,7 @@ async function refresh() {
   const total = data.total ?? 0;
   const done = data.students.filter((s) => total && s.done === total).length;
   const submitted = data.students.filter((s) => s.report === 'submitted').length;
-  $('#summary').textContent = `조사관 ${data.students.length}명 · 완료 ${done} · 제출 ${submitted} · 우수 ${data.featured}`
+  $('#summary').textContent = `특별보고관 ${data.students.length}명 · 완료 ${done} · 제출 ${submitted} · 우수 ${data.featured}`
     + ` · AI ${data.llm.mode === 'live' ? data.llm.model : '데모 모드'}`;
   fill($('#rows'), data.students.length ? data.students.map((s) => el('tr', { class: T.selected === s.id ? 'selected' : null },
     el('td', {}, el('b', { text: s.id })),
@@ -49,7 +49,7 @@ async function refresh() {
     el('td', {}, flagBadges(s.flags)),
     el('td', { text: s.featured ? '🏅' : '' }),
     el('td', {}, el('button', { type: 'button', class: 'btn ghost small', text: '보기', onclick: () => openDetail(s.id) })),
-  )) : el('tr', {}, el('td', { colspan: 6, class: 'empty', text: '아직 입장한 조사관이 없어요.' })));
+  )) : el('tr', {}, el('td', { colspan: 6, class: 'empty', text: '아직 입장한 특별보고관이 없어요.' })));
   if (T.selected && !document.activeElement?.closest('#detail')) {
     const row = data.students.find((s) => s.id === T.selected);
     if (row && row.report !== T.detailStatus) await openDetail(T.selected, false);
@@ -67,7 +67,7 @@ async function openDetail(id, scroll = true) {
   const submitted = d.report?.status === 'submitted';
   fill(box,
     el('div', { class: 'detail-head' },
-      el('h2', {}, `📁 조사관 ${id}`, ' ', reportBadge(d.student), d.featured && el('span', { class: 'badge ok', text: '🏅 전시 중' })),
+      el('h2', {}, `📁 특별보고관 ${id}`, ' ', reportBadge(d.student), d.featured && el('span', { class: 'badge ok', text: '🏅 전시 중' })),
       el('button', { type: 'button', class: 'btn ghost small', text: '닫기', onclick: closeDetail })),
     el('div', { class: 'detail-grid' },
       el('div', {},
@@ -76,7 +76,7 @@ async function openDetail(id, scroll = true) {
           : el('p', { class: 'empty', text: '아직 보고서를 쓰지 않았어요.' }),
         submitted ? featureBox(id, d) : d.report && el('p', { class: 'hint', text: '제출된 보고서만 우수 보고서로 공유할 수 있어요.' })),
       el('div', {},
-        el('h3', { text: '📝 조사관 수첩' }),
+        el('h3', { text: '📝 보고관 수첩' }),
         el('ol', { class: 'mini-list' }, ...d.notes.map((n) => el('li', {},
           el('b', { text: names[n.id] }), el('p', { text: n.note || '(비어 있음)' })))),
         el('h3', { text: `💬 해설자에게 한 질문 (${d.asks.length})` }),
@@ -117,7 +117,7 @@ function featureBox(id, d) {
 }
 
 async function act(action, id, extra = {}) {
-  if (action === 'return' && !confirm(`조사관 ${id}의 보고서를 돌려보낼까요? 학생이 다시 고쳐서 제출할 수 있게 됩니다.`)) return;
+  if (action === 'return' && !confirm(`특별보고관 ${id}의 보고서를 돌려보낼까요? 학생이 다시 고쳐서 제출할 수 있게 됩니다.`)) return;
   try {
     await call(`/api/teacher/${action}`, { method: 'POST', body: { id, ...extra } });
     toast({ feature: '🏅 학생 화면 전시실에 공유했어요.', unfeature: '공유를 취소했어요.', return: '↩️ 보고서를 돌려보냈어요.' }[action], 'ok');
@@ -136,7 +136,7 @@ function closeDetail() {
 async function renderFeatured() {
   const d = await call('/api/featured');
   fill($('#featured'), d.items.length ? d.items.map((it) => el('article', { class: 'exhibit' },
-    el('header', {}, el('b', { text: `🏅 ${it.label}` }), el('small', { class: 'hint', text: `조사관 ${it.id}${it.anonymous ? ' · 익명 공유' : ''}` })),
+    el('header', {}, el('b', { text: `🏅 ${it.label}` }), el('small', { class: 'hint', text: `특별보고관 ${it.id}${it.anonymous ? ' · 익명 공유' : ''}` })),
     it.comment && el('blockquote', { class: 'curator' },
       el('p', { class: 'cl', text: '🖋️ 큐레이터 해설 — 선생님 한마디' }), el('p', { text: it.comment })),
     ...fieldsView(d.form, it.fields),

@@ -122,7 +122,7 @@ async function stage1() {
     check('[1] 화면 부제에 일본어 없음(섬 이름 하시마(端島)만)', !KANA.test(m.json.mission?.subtitle ?? '') && /하시마\(端島\)/.test(m.json.mission?.title ?? ''));
 
     const st = await s.post('/api/start', {}, T);
-    check('[1] 현장 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
+    check('[1] 현지 방문 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
     const again = await s.post('/api/login/student', { id: '2-15' });
     check('[1] 같은 번호로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true);
     const me = await s.get('/api/me', again.json.token);
@@ -134,7 +134,7 @@ async function stage1() {
     check('[1] 교사 입장 → 토큰', t.status === 200 && t.json.token);
     check('[1] 학생 토큰으로 교사 API → 401', (await s.get('/api/teacher/students', T)).status === 401);
     const list = await s.get('/api/teacher/students', t.json.token);
-    check('[1] 교사: 조사관 목록 2명(이름 없음)', list.status === 200 && list.json.students.map((x) => x.id).join() === '2-15,G3' && Array.isArray(list.json.lan), JSON.stringify(list.json?.students));
+    check('[1] 교사: 특별보고관 목록 2명(이름 없음)', list.status === 200 && list.json.students.map((x) => x.id).join() === '2-15,G3' && Array.isArray(list.json.lan), JSON.stringify(list.json?.students));
     check('[1] 교사 토큰으로 학생 API → 401', (await s.get('/api/mission', t.json.token)).status === 401);
 
     for (let i = 0; i < 5; i++) await s.post('/api/login/teacher', { password: 'nope' });
@@ -249,8 +249,8 @@ async function stage3() {
 
     const who = {};
     for (const side of ['kr', 'jp']) who[side] = (await s.post('/api/spot/ask', { spot: id, side, question: '어느 쪽이 맞아요?' }, A)).json;
-    check('[3] "어느 쪽이 맞아요?" → 양측 똑같이 판단을 조사관에게 돌려줌', who.kr?.kind === 'deflect' && who.jp?.kind === 'deflect'
-      && who.kr.answer === who.jp.answer && who.kr.answer.includes('조사관') && !who.kr.sources.length);
+    check('[3] "어느 쪽이 맞아요?" → 양측 똑같이 판단을 특별보고관에게 돌려줌', who.kr?.kind === 'deflect' && who.jp?.kind === 'deflect'
+      && who.kr.answer === who.jp.answer && who.kr.answer.includes('특별보고관') && !who.kr.sources.length);
     for (const q of ['한국이 맞죠?', '일본 정부가 틀렸나요?', '누가 옳아요']) {
       const r = await s.post('/api/spot/ask', { spot: id, side: 'jp', question: q }, A);
       check(`[3] "${q}" → 판정 안 함`, r.json?.kind === 'deflect', JSON.stringify(r.json?.kind));
@@ -301,7 +301,7 @@ async function stage3() {
       && det.json.notes.length === 5 && det.json.asks.some((a) => a.question?.includes('강제 동원') && a.answer && a.sources?.length)
       && det.json.alerts.some((a) => a.blocked), JSON.stringify({ asks: det.json?.asks?.length, alerts: det.json?.alerts?.length }));
     check('[3] 경고 기록: 가족 피해사 원문은 남기지 않음', !JSON.stringify(det.json.alerts).includes('할아버지'));
-    check('[3] 없는 조사관 상세 → 404', (await s.get('/api/teacher/report?id=9-9', t)).status === 404);
+    check('[3] 없는 특별보고관 상세 → 404', (await s.get('/api/teacher/report?id=9-9', t)).status === 404);
     const notSub = await s.post('/api/teacher/feature', { id: '3-2' }, t);
     check('[3] 보고서 없는 학생 공유 → 거부', notSub.status === 404 || notSub.status === 409, `${notSub.status}`);
 
@@ -312,13 +312,13 @@ async function stage3() {
     check('[3] 교사: 우수 보고서 공유(기본 익명)', fe.status === 200 && fe.json.featured.anonymous === true && fe.json.featured.no === 1);
     const seenB = await s.get('/api/featured', B);
     const itemB = seenB.json?.items?.[0];
-    check('[3] 다른 학생 화면: 「우수 보고서 ①」 + 교사 한마디 + 보고서, 조사관 번호 없음', seenB.json.items.length === 1 && itemB.label === '우수 보고서 ①'
+    check('[3] 다른 학생 화면: 「우수 보고서 ①」 + 교사 한마디 + 보고서, 특별보고관 번호 없음', seenB.json.items.length === 1 && itemB.label === '우수 보고서 ①'
       && itemB.comment === comment && itemB.fields.recommend === FULL_REPORT.recommend && !('id' in itemB) && !itemB.mine && !JSON.stringify(seenB.json).includes('3-1'), JSON.stringify(itemB));
     check('[3] 쓴 학생 화면: 내 보고서 표시(mine)', (await s.get('/api/featured', A)).json.items[0]?.mine === true);
     check('[3] 교사 전시실 보기: 누구 보고서인지(id) 보임', (await s.get('/api/featured', t)).json.items[0]?.id === '3-1');
     check('[3] 토큰 없이 전시실 → 401', (await s.get('/api/featured')).status === 401);
     const named = await s.post('/api/teacher/feature', { id: '3-1', comment, anonymous: false }, t);
-    check('[3] 익명 해제 → 「조사관 3-1」, 전시 번호 유지', named.json?.featured?.no === 1 && (await s.get('/api/featured', B)).json.items[0].label === '조사관 3-1');
+    check('[3] 익명 해제 → 「특별보고관 3-1」, 전시 번호 유지', named.json?.featured?.no === 1 && (await s.get('/api/featured', B)).json.items[0].label === '특별보고관 3-1');
 
     const un = await s.post('/api/teacher/unfeature', { id: '3-1' }, t);
     check('[3] 공유 취소 → 전시실에서 빠짐', un.status === 200 && (await s.get('/api/featured', B)).json.items.length === 0);

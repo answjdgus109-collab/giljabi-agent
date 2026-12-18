@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>조사관 — UN 인권조사단 하시마 현장 조사</title>
+  <title>학생 — 유엔 특별보고관 · 하시마 현지 방문 조사</title>
   <meta name="theme-color" content="#14243a">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -11,7 +11,7 @@
 </head>
 <body>
   <header class="topbar">
-    <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">UN 인권조사단 · 하시마</span></span>
+    <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
     <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
@@ -23,7 +23,7 @@
     <img class="cover-img" src="cover.svg" alt="">
     <article class="dossier" aria-labelledby="brief-title">
       <div class="stamp">
-        <span class="un-badge"><span class="un-mark">UN</span>UN 파견 · 인권조사단</span>
+        <span class="un-badge"><span class="un-mark">UN</span>유엔 인권이사회 · 특별보고관</span>
         <span class="no" id="brief-no"></span>
       </div>
 
@@ -32,7 +32,7 @@
           <h2 id="brief-title">📄 임무 지령서</h2>
           <div class="lead" id="brief-lead"></div>
           <div class="actions">
-            <button class="btn big" id="start" type="button">🚢 현장 조사 시작</button>
+            <button class="btn big" id="start" type="button">🚢 현지 방문 조사 시작</button>
           </div>
           <div class="route">
             <p class="route-title">조사할 다섯 장소 <small>(섬 동쪽 부두에서 출발)</small></p>
@@ -62,7 +62,7 @@
           <p id="brief-purpose"></p>
         </details>
         <details>
-          <summary>📏 조사관 수칙</summary>
+          <summary>📏 보고관 수칙</summary>
           <ul class="rules" id="brief-rules"></ul>
         </details>
         <details>
@@ -122,11 +122,11 @@
     </aside>
   </section>
 
-  <!-- ④ 조사 보고서: 학생이 직접 씀 (AI 가 대신 쓰지 않음) -->
+  <!-- ④ 특별보고관 보고서: 학생이 직접 씀 (AI 가 대신 쓰지 않음) -->
   <section id="report" class="page-wrap" hidden aria-labelledby="report-title">
     <div class="page-head">
       <a class="btn ghost small" href="#map">← 조사 맵</a>
-      <h2 id="report-title">📁 조사 보고서</h2>
+      <h2 id="report-title">📁 특별보고관 보고서</h2>
       <span class="badge" id="report-status"></span>
     </div>
     <div id="report-body"></div>
@@ -136,9 +136,9 @@
   <section id="gallery" class="page-wrap" hidden aria-labelledby="gallery-title">
     <div class="page-head">
       <a class="btn ghost small" href="#map">← 조사 맵</a>
-      <h2 id="gallery-title">🏅 조사 보고서 전시실</h2>
+      <h2 id="gallery-title">🏅 특별보고관 보고서 전시실</h2>
     </div>
-    <p class="page-lead">선생님이 고른 우수 보고서예요. 기본은 이름 없이 익명으로 공유돼요. 다른 조사관은 어떤 근거로 판단했는지 비교해 보세요.</p>
+    <p class="page-lead">선생님이 고른 우수 보고서예요. 기본은 이름 없이 익명으로 공유돼요. 다른 특별보고관은 어떤 근거로 판단했는지 비교해 보세요.</p>
     <div id="gallery-list" class="gallery-grid"></div>
   </section>
 

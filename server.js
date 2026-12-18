@@ -77,20 +77,20 @@ const addFlags = (id, flags) => (flags.length ? updateProgress(id, (p) => { p.fl
 
 // ── 장소 조사 ───────────────────────────────────────────
 // 장소별 기록: { kr, jp (해설 열람), note, noteAt, asks, done, doneAt }
-// 조사 완료 조건: 한국 측 해설 + 일본 측 해설 + 조사관 수첩 1줄
+// 조사 완료 조건: 한국 측 해설 + 일본 측 해설 + 보고관 수첩 1줄
 const NOTE_MAX = 1000;
 const QUESTION_MAX = 300;
 const spotState = (p, id) => (p.spots[id] ??= { kr: false, jp: false, note: '', done: false });
 
 function missingFor(st) {
   const missing = [];
-  if (!st?.kr) missing.push('한국 측 해설 듣기');
-  if (!st?.jp) missing.push('일본 측 해설 듣기');
-  if (!st?.note?.trim()) missing.push('조사관 수첩 1줄 이상');
+  if (!st?.kr) missing.push('한국 측 해설 보기');
+  if (!st?.jp) missing.push('일본 측 해설 보기');
+  if (!st?.note?.trim()) missing.push('보고관 수첩 1줄 이상');
   return missing;
 }
 
-// 실제 AI 모드에서 무료 API 한도를 지키려고 같은 조사관의 연속 질문 간격을 둡니다.
+// 실제 AI 모드에서 무료 API 한도를 지키려고 같은 특별보고관의 연속 질문 간격을 둡니다.
 const lastAsk = new Map();
 const ASK_GAP_MS = 3000;
 
@@ -177,7 +177,7 @@ function logEvent(entry) {
   store.append('chats.jsonl', { id: randomUUID(), time: now(), flags: [], ...entry });
 }
 
-// ── 조사 보고서 · 우수 보고서 ─────────────────────────────
+// ── 특별보고관 보고서 · 우수 보고서 ─────────────────────────────
 // reports.json: { [id]: { id, fields, status: 'draft'|'submitted', createdAt, updatedAt, submittedAt } }
 // featured.json: [{ no, id, anonymous, comment, fields, featuredAt }]  (선정 시점 보고서 사본)
 const reportNotes = (p) => spots.map((s) => ({ id: s.id, ko: s.ko, note: p.spots?.[s.id]?.note ?? '' }));
@@ -241,7 +241,7 @@ function getFeatured(req, res) {
   if (!user) throw fail(401, '먼저 입장해 주세요.');
   const items = [...allFeatured()].sort((a, b) => a.no - b.no).map((f) => ({
     no: f.no,
-    label: f.anonymous ? `우수 보고서 ${CIRCLED[f.no - 1] ?? f.no}` : `조사관 ${f.id}`,
+    label: f.anonymous ? `우수 보고서 ${CIRCLED[f.no - 1] ?? f.no}` : `특별보고관 ${f.id}`,
     fields: f.fields, comment: f.comment, featuredAt: f.featuredAt, anonymous: f.anonymous,
     ...(user.role === 'teacher' ? { id: f.id } : {}),
     ...(user.role === 'student' && user.id === f.id ? { mine: true } : {}),
@@ -258,7 +258,7 @@ function teacherReport(req, res, query) {
   requireRole(req, 'teacher');
   const id = String(query.get('id') ?? '');
   const p = progressOf(id);
-  if (!p) throw fail(404, '없는 조사관 번호입니다.');
+  if (!p) throw fail(404, '없는 특별보고관 번호입니다.');
   const events = store.readLines('chats.jsonl', 5000).filter((e) => e.who === id);
   send(res, 200, {
     student: teacherRow(p), form: config.report, report: allReports()[id] ?? null, notes: reportNotes(p),
@@ -304,15 +304,15 @@ async function teacherFeature(req, res, action) {
 // ── 입장 ─────────────────────────────────────────────
 function requireRole(req, role) {
   const user = auth.fromRequest(req);
-  if (!user || user.role !== role) throw fail(401, role === 'teacher' ? '교사 로그인이 필요합니다.' : '조사관 번호로 다시 입장해 주세요.');
-  if (role === 'student' && !progressOf(user.id)) throw fail(401, '조사관 번호로 다시 입장해 주세요.');
+  if (!user || user.role !== role) throw fail(401, role === 'teacher' ? '교사 로그인이 필요합니다.' : '특별보고관 번호로 다시 입장해 주세요.');
+  if (role === 'student' && !progressOf(user.id)) throw fail(401, '특별보고관 번호로 다시 입장해 주세요.');
   return user;
 }
 
 async function loginStudent(req, res) {
   const body = await readJson(req);
   const parsed = auth.parseStudentId(body.id);
-  if (!parsed) return send(res, 400, { error: '조사관 번호는 반-번호(예: 2-15) 또는 모둠(예: G3)만 쓸 수 있어요. 이름은 입력하지 않아요.' });
+  if (!parsed) return send(res, 400, { error: '특별보고관 번호는 반-번호(예: 2-15) 또는 모둠(예: G3)만 쓸 수 있어요. 이름은 입력하지 않아요.' });
   const resumed = Boolean(progressOf(parsed.id));
   await store.update('progress.json', {}, (all) => {
     all[parsed.id] ??= { id: parsed.id, kind: parsed.kind, createdAt: now(), spots: {}, flags: [] };

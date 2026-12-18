@@ -11,7 +11,7 @@ $('#logout').addEventListener('click', () => { session.clear(); location.href = 
 
 const data = await call('/api/mission');
 const { mission, route: places = [] } = data;
-$('#who').textContent = `조사관 ${data.me.id}`;
+$('#who').textContent = `특별보고관 ${data.me.id}`;
 
 const NUM = '①②③④⑤⑥⑦⑧⑨';
 const link = (url, text) => el('a', { href: url, target: '_blank', rel: 'noopener', text });
@@ -38,7 +38,7 @@ function renderCompare(c) {
       el('ul', {}, ...r.words.map(([w, yomi, ko]) => el('li', {}, el('b', { lang: 'ja', text: w }), ` (${yomi}) ${ko}`)))))));
   $('#cmp-q').textContent = `💭 ${c.question}`;
   $('#cmp-interpret').replaceChildren(
-    el('p', { class: 'hint', text: '두 정부의 설명을 각자의 주장 그대로 옮겼습니다. 어느 쪽이 맞는지는 조사관이 자료로 판단합니다.' }),
+    el('p', { class: 'hint', text: '두 정부의 설명을 각자의 주장 그대로 옮겼습니다. 어느 쪽이 맞는지는 특별보고관이 자료로 판단합니다.' }),
     ...(c.interpret ?? []).map((x) => el('div', { class: `claim ${x.side}` },
       el('b', { text: x.who }), el('p', { text: x.text }), link(x.source.url, `출처: ${x.source.org} ↗`))));
 }
@@ -81,11 +81,11 @@ const spotOf = (id) => M.data.spots.find((s) => s.id === id);
 const stateOf = (id) => M.data.progress[id] ?? {};
 const doneIds = () => M.data.spots.filter((s) => stateOf(s.id).done).map((s) => s.id);
 
-// 조사 완료 조건(서버와 같음): 두 해설 듣기 + 수첩 1줄
+// 조사 완료 조건(서버와 같음): 두 해설 보기 + 수첩 1줄
 function missingOf(st) {
   return [
-    !st.kr && '한국 측 해설 듣기',
-    !st.jp && '일본 측 해설 듣기',
+    !st.kr && '한국 측 해설 보기',
+    !st.jp && '일본 측 해설 보기',
     !st.note?.trim() && '📝 수첩 1줄',
   ].filter(Boolean);
 }
@@ -206,7 +206,7 @@ function setCollapsed(collapsed) {
 }
 
 // ── 장소 패널 ──
-// 한 장소의 흐름: ① 두 해설 듣기 → ② (선택) 해설자에게 질문 → ③ 수첩 한 줄 쓰고 조사 완료
+// 한 장소의 흐름: ① 두 해설 보기 → ② (선택) 해설자에게 질문 → ③ 수첩 한 줄 쓰고 조사 완료
 // 공통 확인 사실·원문·자료 카드·제3자 자료는 맨 아래 '근거 자료 보기' 하나에 접어 둡니다.
 // 외국어 원문은 한국어 뜻을 먼저 보이고, 원문은 그 아래에 작게 붙입니다.
 const LANG_NAME = { ja: '일본어', en: '영어' };
@@ -250,7 +250,7 @@ function steps(s) {
   const st = stateOf(s.id);
   const heard = [st.kr, st.jp].filter(Boolean).length;
   const items = [
-    { n: '①', text: `두 해설 듣기 ${heard}/2`, ok: heard === 2 },
+    { n: '①', text: `두 해설 보기 ${heard}/2`, ok: heard === 2 },
     { n: '②', text: st.asks ? `질문 ${st.asks}번` : '궁금하면 질문 (선택)', ok: st.asks > 0, optional: true },
     { n: '③', text: st.done ? '조사 완료' : '수첩 한 줄 → 조사 완료', ok: Boolean(st.done) },
   ];
@@ -276,7 +276,7 @@ function sideBox(s, side) {
   const heard = Boolean(stateOf(s.id)[side]);
   const lead = el('div', { class: 'lead-wrap', hidden: !heard },
     el('p', { class: 'lead', text: s[side].lead }), leadSrc(s[side]));
-  const btn = el('button', { type: 'button', class: `btn listen ${side}`, text: heard ? '🔊 다시 듣기' : '🔊 해설 듣기',
+  const btn = el('button', { type: 'button', class: `btn listen ${side}`, text: heard ? '다시 보기' : '해설 보기',
     onclick: () => listen(s, side, btn, lead) });
   return el('section', { class: `box side ${side}${heard ? ' heard' : ''}` },
     el('h3', {}, el('img', { class: 'flag', src: info.flag, alt: '' }), info.title),
@@ -285,7 +285,7 @@ function sideBox(s, side) {
 
 async function listen(s, side, btn, lead) {
   lead.hidden = false;
-  btn.textContent = '🔊 다시 듣기';
+  btn.textContent = '다시 보기';
   btn.closest('.side')?.classList.add('heard');
   M.map?.say(side, s[side].lead, orgsOf(s[side].leadSources));
   if (stateOf(s.id)[side]) return;
@@ -316,7 +316,7 @@ function qaItem(x) {
     el('div', { class: `a${x.pending ? ' pending' : ''}${x.kind === 'blocked' ? ' blocked' : ''}` },
       el('p', { class: 'who' }, info.who,
         x.mock && el('span', { class: 'badge demo', title: 'AI 키가 없어 자료 카드 문장을 골라 답하는 데모 모드예요', text: '데모' }),
-        x.kind === 'deflect' && el('span', { class: 'badge', text: '판단은 조사관에게' })),
+        x.kind === 'deflect' && el('span', { class: 'badge', text: '판단은 특별보고관에게' })),
       el('p', { class: 'text', text: x.pending ? '자료 카드를 찾는 중…' : noFlags(x.answer) }),
       x.sources?.length > 0 && el('ul', { class: 'cite', 'aria-label': '근거로 쓴 자료' }, ...x.sources.map(sourceChip))));
 }
@@ -372,16 +372,16 @@ async function ask(s, text, form) {
   }
 }
 
-// ③ 조사관 수첩 + 조사 완료
+// ③ 보고관 수첩 + 조사 완료
 function noteBox(s) {
   const st = stateOf(s.id);
-  const ta = el('textarea', { id: 'note', rows: 3, maxlength: 1000, 'aria-label': '조사관 수첩',
+  const ta = el('textarea', { id: 'note', rows: 3, maxlength: 1000, 'aria-label': '보고관 수첩',
     placeholder: '확인한 사실, 두 해설에서 갈리는 점, 더 알아볼 것을 내 말로 한 줄 이상 적어요. (이름·연락처는 쓰지 않아요)' });
   ta.value = st.note ?? '';
   const saved = el('span', { class: 'saved', id: 'note-saved', 'aria-live': 'polite', text: st.noteAt ? `저장됨 ${fmtTime(st.noteAt)}` : '' });
   ta.addEventListener('input', () => { M.dirty = true; saved.textContent = '저장 안 됨'; });
   return el('section', { class: 'box note' },
-    el('h3', {}, '📝 ③ 조사관 수첩 ', el('small', { text: '내가 직접 씁니다 · AI가 대신 쓰지 않아요' })),
+    el('h3', {}, '📝 ③ 보고관 수첩 ', el('small', { text: '내가 직접 씁니다 · AI가 대신 쓰지 않아요' })),
     el('p', { class: 'question', text: `💭 ${s.question}` }),
     ta,
     el('div', { class: 'note-actions' },
@@ -477,8 +477,8 @@ function renderSheet(s) {
     el('p', { class: 'ko' }, s.about, ' ', panoLink()));
   const body = fill($('#sheet-body'),
     steps(s),
-    el('p', { class: 'step-label' }, el('b', { text: '🔊 ① 두 해설 듣기' }),
-      el('small', { text: ' — 각 정부의 공식 입장을 같은 분량으로 소개해요(국민 전체의 대표가 아님). 판단은 조사관이 해요.' })),
+    el('p', { class: 'step-label' }, el('b', { text: '① 두 해설 보기' }),
+      el('small', { text: ' — 각 정부의 공식 입장을 같은 분량으로 소개해요(국민 전체의 대표가 아님). 판단은 특별보고관이 해요.' })),
     el('div', { class: 'sides' }, sideBox(s, 'kr'), sideBox(s, 'jp')),
     askBox(s),
     noteBox(s),
@@ -500,7 +500,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && M.current != null) closeSpot();
 });
 
-// ── ④ 조사 보고서 — 학생이 직접 씀. 5곳 완료 시 열림, 제출하면 교사에게 전달 ──
+// ── ④ 특별보고관 보고서 — 학생이 직접 씀. 5곳 완료 시 열림, 제출하면 교사에게 전달 ──
 const R = { data: null };
 
 const fieldsView = (form, fields) => form.fields.filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
@@ -508,8 +508,8 @@ const fieldsView = (form, fields) => form.fields.filter((x) => fields?.[x.key]).
   x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
 
 function notesAside(notes) {
-  return el('aside', { class: 'card notes-aside', 'aria-label': '내 조사관 수첩' },
-    el('h3', { text: '📝 내 조사관 수첩' }),
+  return el('aside', { class: 'card notes-aside', 'aria-label': '내 보고관 수첩' },
+    el('h3', { text: '📝 내 보고관 수첩' }),
     el('p', { class: 'hint', text: '다섯 장소에서 쓴 수첩이에요. 보고서의 근거로 쓰세요.' }),
     el('ol', {}, ...notes.map((n) => el('li', {},
       el('b', {}, `${num(n.id)} ${n.ko}`),
@@ -542,7 +542,7 @@ function reportForm(d) {
   return el('form', { class: 'card report-form', id: 'report-form', novalidate: true,
     onsubmit: (e) => { e.preventDefault(); saveReportForm(true); } },
   el('p', { class: 'report-doc-title', text: d.form.title }),
-  el('p', { class: 'notice', text: '✍️ 보고서는 조사관이 직접 씁니다. AI 해설자는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
+  el('p', { class: 'notice', text: '✍️ 보고서는 특별보고관이 직접 씁니다. AI 해설자는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
   ...d.form.fields.map((x) => fieldRow(x, vals[x.key] ?? '')),
   el('div', { class: 'report-actions' },
     el('button', { type: 'button', class: 'btn ghost', text: '💾 임시 저장', onclick: () => saveReportForm(false) }),

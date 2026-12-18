@@ -1,4 +1,4 @@
-/* UN 인권조사단 — 하시마 현장 조사 · 공통 스타일
+/* 유엔 특별보고관 — 하시마 현지 방문 조사 · 공통 스타일
    색: 콘크리트 회색 · 녹슨 갈색 · 짙은 바다 남색 (3D 지도 map3d.js 와 같은 색) */
 :root {
   --sea: #14243a;
@@ -368,7 +368,7 @@ a { color: var(--un); }
 }
 .sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 20px; display: grid; gap: 12px; align-content: start; }
 
-/* 단계 표시: ① 두 해설 듣기 → ② 질문(선택) → ③ 수첩 → 완료 */
+/* 단계 표시: ① 두 해설 보기 → ② 질문(선택) → ③ 수첩 → 완료 */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .steps li {
   display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; min-width: 0;
@@ -402,7 +402,7 @@ a { color: var(--un); }
 .box.side h3 { margin: 0; font-size: 14.5px; }
 .box.side.kr { border-top: 4px solid var(--kr); }
 .box.side.jp { border-top: 4px solid var(--jp); }
-.box.side.heard h3::after { content: "✓ 들음"; margin-left: auto; font-size: 12px; color: var(--ok); }
+.box.side.heard h3::after { content: "✓ 확인"; margin-left: auto; font-size: 12px; color: var(--ok); }
 .flag { width: 22px; height: 15px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .15); vertical-align: -2px; }
 .btn.listen { width: 100%; }
 .btn.listen.kr { background: var(--kr); }
@@ -527,7 +527,7 @@ table.list tr.selected td { background: #eef4f9; }
 .feature-box textarea { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 @media (max-width: 860px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ④ 조사 보고서 · 🏅 전시실 ---------------------------------------- */
+/* ④ 특별보고관 보고서 · 🏅 전시실 ---------------------------------------- */
 .page-wrap { max-width: 1120px; margin: 0 auto; padding: 18px 16px 48px; }
 .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .page-head h2 { margin: 0; flex: 1; min-width: 0; font-size: 24px; color: var(--sea); }
