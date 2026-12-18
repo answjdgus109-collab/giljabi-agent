@@ -125,11 +125,25 @@ async function stage1() {
     check('[1] 위조 토큰 → 401', (await s.get('/api/mission', `${T.split('.')[0]}.xxxx`)).status === 401);
     const m = await s.get('/api/mission', T);
     check('[1] 임무 지령서 내용 · 안전 정규식/AI 원칙은 학생에게 안 보냄', m.status === 200 && m.json.mission?.briefing?.rules?.length >= 3 && !('safety' in m.json) && !('principles' in m.json) && m.json.me?.id === '달빛 탐정');
-    const cmp = m.json.mission?.briefing?.compare;
+    const brief = m.json.mission?.briefing ?? {};
+    const cmp = brief.background?.compare;
     const rowText = (lang) => cmp?.rows?.find((r) => r.lang === lang)?.text || '';
-    check('[1] 지령서 표현 비교: 영어 원문 "forced to work" · 일본어 働かされた · 한국어 강제로 노역',
+    check('[1] 배경 팝업 표현 비교: 영어 원문 "forced to work" · 일본어 働かされた · 한국어 강제로 노역',
       rowText('en').includes('brought against their will and forced to work under harsh conditions') && rowText('ja').includes('働かされた') && rowText('ko').includes('강제로 노역'),
       JSON.stringify(cmp?.rows?.map((r) => r.lang)));
+    check('[1] 조사 전에: 표현 비교·증언/개인정보 안내 카드 없음(비교는 배경 팝업으로)',
+      !('compare' in brief) && !('care' in brief) && !('privacy' in brief) && !('lead' in brief), Object.keys(brief).join(','));
+    check('[1] 왜 파견되었나요?: 한 줄 요약 · 짧은 문단 · 내가 할 일 번호 목록',
+      brief.why?.summary?.includes('**') && brief.why.paragraphs?.length >= 2 && brief.why.todo?.length >= 2, JSON.stringify(brief.why));
+    const steps = brief.background?.steps ?? [];
+    const stepText = steps.map((x) => x.text).join(' ');
+    check('[1] 배경 팝업 3단계: 2015년 등재 결정(독일 본) · 일본 정부 대표 발언 · 약속한 후속조치(희생자를 기억하는 정보센터 설치 등)',
+      steps.length === 3 && stepText.includes('독일 본') && stepText.includes('사토 구니') && stepText.includes('희생자를 기억하는 정보센터 설치 등'), stepText);
+    check('[1] 배경 팝업: 단계마다 출처 링크', steps.every((x) => x.sources?.length && x.sources.every((y) => /^https:\/\//.test(y.url) && y.org)));
+    check('[1] 처음 입장: 배경 팝업 본 적 없음', m.json.me?.backgroundSeen === false, JSON.stringify(m.json.me));
+    const page = (await s.get('/student.html')).text;
+    check('[1] 학생 화면: 📌 배경 다시 보기 버튼·배경 팝업 있음, 삭제한 카드 없음',
+      page.includes('id="bg-open"') && page.includes('id="bg-dialog"') && !page.includes('brief-privacy') && !page.includes('brief-care') && !page.includes('같은 발언, 세 가지 표현'));
     check('[1] 지령서: 초안(draft) 표시 없음', !('draft' in (m.json.mission || {})) && !JSON.stringify(m.json).includes('확정 전 초안'));
     const KANA = /[\u3040-\u30ff\u4e00-\u9fff]/;
     check('[1] 지령서: 다섯 장소 이름은 한국어로만(지도와 같은 데이터)', m.json.route?.length === 5 && m.json.route.every((p) => p.ko && !KANA.test(p.ko) && !('ja' in p)), JSON.stringify(m.json.route));
@@ -137,10 +151,18 @@ async function stage1() {
 
     const st = await s.post('/api/start', {}, T);
     check('[1] 현지 방문 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
+    check('[1] 배경 팝업 본 표시: 토큰 없음 → 401', (await s.post('/api/seen', { key: 'background' })).status === 401);
+    for (const key of ['x', '__proto__', 'toString', '']) {
+      check(`[1] 배경 팝업 본 표시: 없는 안내 "${key}" → 400`, (await s.post('/api/seen', { key }, T)).status === 400);
+    }
+    const seen = await s.post('/api/seen', { key: 'background' }, T);
+    check('[1] 배경 팝업 닫음 → backgroundSeen 저장', seen.status === 200 && seen.json?.backgroundSeen === true && ({}).background === undefined, JSON.stringify(seen.json));
     const again = await s.post('/api/login/student', { nickname: '달빛 탐정' });
     check('[1] 같은 별명으로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true && again.json.id === '달빛 탐정');
     const me = await s.get('/api/me', again.json.token);
     check('[1] 이어 하기: 시작 시각 유지', me.json?.startedAt === st.json.startedAt);
+    const m2 = await s.get('/api/mission', again.json.token);
+    check('[1] 이어 하기: 배경 팝업 본 표시 유지(다시 자동으로 안 뜸)', m2.json?.me?.backgroundSeen === true && me.json?.backgroundSeen === true, JSON.stringify(m2.json?.me));
     const fox = await s.post('/api/login/student', { nickname: 'Moon Fox' });
     const fox2 = await s.post('/api/login/student', { nickname: 'MOON fox' });
     check('[1] 영문 별명은 대소문자가 달라도 같은 기록으로 이어 하기', fox.json?.resumed === false && fox2.json?.resumed === true && fox2.json.id === 'Moon Fox', JSON.stringify(fox2.json));

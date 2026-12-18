@@ -17,6 +17,7 @@
     <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">유엔 특별보고관 · 하시마</span><span class="brand-short" aria-hidden="true">특별보고관 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
+    <button class="btn ghost small bg-btn" id="bg-open" type="button" title="배경 다시 보기">📌<span class="bg-text"> 배경 다시 보기</span><span class="bg-short"> 배경</span></button>
     <a class="btn ghost small gallery-link" id="gallery-link" href="#gallery" title="우수 보고서 전시실">🏅<span class="gl-text"> 전시실</span> <span class="count" id="gallery-count">0</span></a>
     <button class="btn ghost small" id="logout" type="button">나가기</button>
   </header>
@@ -58,9 +59,11 @@
         <div class="folds">
           <details>
             <summary>왜 파견되었나요?</summary>
-            <div class="fold-body">
-              <div class="brief-lead" id="brief-lead"></div>
-              <div id="brief-why"></div>
+            <div class="fold-body why-card">
+              <p class="why-summary" id="why-summary"></p>
+              <div class="why-paras" id="why-paras"></div>
+              <h4 class="fold-h">내가 할 일</h4>
+              <ol class="why-todo" id="why-todo"></ol>
               <h4 class="fold-h">조사 목적</h4>
               <p id="brief-purpose"></p>
               <h4 class="fold-h">SDG 연결</h4>
@@ -68,27 +71,8 @@
             </div>
           </details>
           <details>
-            <summary><span id="cmp-title">같은 발언, 세 가지 표현</span></summary>
-            <div class="fold-body">
-              <section class="compare" aria-labelledby="cmp-title">
-                <p class="cmp-ctx" id="cmp-ctx"></p>
-                <ol class="cmp-rows" id="cmp-rows"></ol>
-                <p class="cmp-q" id="cmp-q"></p>
-              </section>
-              <h4 class="fold-h">두 정부는 이 표현을 어떻게 설명했나요?</h4>
-              <div class="interpret" id="cmp-interpret"></div>
-            </div>
-          </details>
-          <details>
             <summary>보고관 수칙 3가지</summary>
             <div class="fold-body"><ul class="rules" id="brief-rules"></ul></div>
-          </details>
-          <details>
-            <summary>증언 자료 · 개인정보 안내</summary>
-            <div class="fold-body">
-              <p class="note-box" id="brief-care"></p>
-              <p class="note-box privacy" id="brief-privacy"></p>
-            </div>
           </details>
         </div>
       </div>
@@ -182,6 +166,28 @@
     <p class="page-lead">선생님이 고른 우수 보고서예요. 기본은 이름 없이 익명으로 공유돼요. 다른 특별보고관은 어떤 근거로 판단했는지 비교해 보세요.</p>
     <div id="gallery-list" class="gallery-grid"></div>
   </section>
+
+  <!-- 📌 배경 팝업: 섬 전체 화면에 처음 들어올 때 한 번 자동으로 열림. '확인'·바깥 누르기·Esc 로만 닫힘(자동으로 사라지지 않음) -->
+  <dialog id="bg-dialog" class="bg-dialog" aria-labelledby="bg-title">
+    <div class="bg-inner">
+      <p class="bg-kicker">📌 조사 배경</p>
+      <h2 class="bg-title" id="bg-title" tabindex="-1">배경</h2>
+      <ol class="bg-steps" id="bg-steps"></ol>
+      <section class="compare bg-compare" aria-labelledby="cmp-title">
+        <h3 class="cmp-title" id="cmp-title">영어 원문과 두 정부의 번역</h3>
+        <p class="cmp-ctx" id="cmp-ctx"></p>
+        <ol class="cmp-rows" id="cmp-rows"></ol>
+        <p class="cmp-q" id="cmp-q"></p>
+        <details class="interpret-fold">
+          <summary>💬 'forced to work'를 두 정부는 각각 어떻게 설명했나요?</summary>
+          <div class="interpret" id="cmp-interpret"></div>
+        </details>
+      </section>
+    </div>
+    <div class="bg-actions">
+      <button class="btn" id="bg-ok" type="button">확인</button>
+    </div>
+  </dialog>
 
   <script type="module" src="student.js"></script>
 </body>

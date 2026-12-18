@@ -45,63 +45,97 @@ export default {
     ],
 
     // ② 임무 지령서 화면 (student.html#brief)
+    //  **…** 는 화면에서 굵게 표시합니다(student.js rich()).
     briefing: {
-      // 임무 지령서 '왜 파견되었나요?' 접기의 첫 두 줄
-      lead: [
-        '2015년 세계유산 등재 때 일본 정부는 하시마 등의 \'전체 역사\'를 알리겠다고 약속했습니다.',
-        '그 약속은 지켜지고 있을까요? 다섯 장소에서 양측 해설과 자료를 직접 확인하세요.',
-      ],
-      // 표현 비교 상자 — 2015.7.5 세계유산위원회 일본 정부 대표 발언(영어 낭독)과 양국 정부 번역. 글자 그대로 인용.
-      //  short: 좁은 화면에서 보여 줄 원문 그대로의 발췌
-      compare: {
-        title: '같은 발언, 세 가지 표현',
-        context: '2015년 7월 5일 세계유산위원회, 일본 정부 대표(사토 구니 대사) 발언',
-        rows: [
-          {
-            lang: 'en', label: '영어 원문 (위원회에서 낭독)',
-            text: '…there were a large number of Koreans and others who were brought against their will and forced to work under harsh conditions in the 1940s at some of the sites…',
-            short: '…brought against their will and forced to work under harsh conditions…',
-            mark: 'forced to work',
-            source: { org: '일본 내각관방', url: 'https://www.cas.go.jp/jp/sangyousekaiisan/pdf/h270705_siryou4.pdf' },
-          },
-          {
-            lang: 'ja', label: '일본 정부 번역 (외무성)',
-            text: '1940年代にいくつかのサイトにおいて，その意思に反して連れて来られ，厳しい環境の下で働かされた多くの朝鮮半島出身者等がいた',
-            short: '…その意思に反して連れて来られ，厳しい環境の下で働かされた…',
-            mark: '働かされた',
-            words: [
-              ['意思', 'いし', '의사, 뜻'], ['反して', 'はんして', '반하여'], ['連れて来られ', 'つれてこられ', '끌려와'],
-              ['厳しい', 'きびしい', '혹독한'], ['働かされた', 'はたらかされた', '일하게 되었다 (사역수동형: 시켜서 일함)'],
-            ],
-            source: { org: '일본 외무성', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
-          },
-          {
-            lang: 'ko', label: '한국 정부 번역',
-            text: '1940년대에 일부 시설에서 수많은 한국인과 여타 국민이 본인의 의사에 반하여 동원되어 가혹한 조건하에서 강제로 노역하였으며',
-            short: '…본인의 의사에 반하여 동원되어 가혹한 조건하에서 강제로 노역하였으며',
-            mark: '강제로 노역',
-            source: { org: '연합뉴스 한일 발언 전문', url: 'https://www.yna.co.kr/view/AKR20150705068700043' },
-          },
+      // '조사 전에 › 왜 파견되었나요?' — 한 줄 요약 → 짧은 문단 → 내가 할 일
+      why: {
+        summary: '**2015년 세계유산 등재** 때 일본 정부가 약속한 **\'전체 역사\' 안내**가 지켜지고 있는지 현장에서 확인하는 것이 **특별보고관 임무**입니다.',
+        paragraphs: [
+          '**2015년**, 하시마 탄광을 포함한 「메이지 일본의 산업혁명 유산」이 **세계유산**으로 등재되었습니다. 등재 때 일본 정부는 하시마 등의 **\'전체 역사\'**를 알리겠다고 약속했습니다.',
+          '약속에는 **1940년대**의 일도 들어 있습니다. 일본 정부 대표는 1940년대에 "의사에 반해 끌려와(brought against their will) 가혹한 조건에서 강제로 노역한(forced to work under harsh conditions)" 한국인 등이 많이 있었다는 사실을 이해할 수 있게 하겠다고 말했습니다.',
+          '**2021년** 세계유산위원회는 2015년의 약속이 아직 충분히 이행되지 않았다며 \'강한 유감(Strongly regrets)\'을 표했습니다. 약속이 지켜지고 있는지 다섯 장소에서 두 정부의 해설과 자료로 직접 확인하세요.',
         ],
-        question: '세 문장에서 어떤 차이가 보이나요? 표시한 부분을 비교해 보세요.',
-        // 접힌 영역: 두 정부의 해석(각자의 주장으로만 표기, 앱은 판정하지 않음)
-        interpret: [
-          {
-            side: 'jp', who: '일본 정부(외무성)의 주장',
-            text: '「働かされた（forced to work）」 등은 국민징용령에 따른 징용을 뜻하며, 「その政策の性質上，対象者の意思に反し徴用されたこともあったという意味」라고 설명합니다. 같은 날 기시다 외무대신은 「「forced to work」との表現等は，「強制労働」を意味するものではありません」이라고 말했습니다.',
-            source: { org: '일본 외무성', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
-          },
-          {
-            side: 'kr', who: '한국 정부(외교부)의 주장',
-            text: '국제적 기준이나 관행에 비춰 영문본이 정본이며, \'against their will\'(의사에 반해), \'forced to work\'(강제로 노역)는 강제노동을 지칭하는 일반적 표현이라고 반박했습니다.',
-            source: { org: '대한민국 정책브리핑(2015.7.7)', url: 'https://korea.kr/news/policyNewsView.do?newsId=148797711' },
-          },
+        todo: [
+          '하시마의 **다섯 장소**를 조사합니다.',
+          '장소마다 두 정부의 해설을 보고, 해설자에게 물어본 뒤, **보고관 수첩**에 한 줄을 씁니다.',
+          '다섯 곳을 마치면 **특별보고관 보고서**를 써서 제출합니다.',
         ],
       },
-      why: [
-        '2015년, 하시마 탄광을 포함한 「메이지 일본의 산업혁명 유산」이 세계유산이 되었습니다. 이때 일본 정부는 1940년대에 "의사에 반해 끌려와(brought against their will) 가혹한 조건에서 강제로 노역한(forced to work under harsh conditions)" 한국인 등이 많이 있었다는 사실을 포함해 \'전체 역사\'를 이해할 수 있게 하겠다고 약속했습니다.',
-        '2021년 세계유산위원회는 이 약속이 아직 충분히 이행되지 않았다며 \'강한 유감(Strongly regrets)\'을 표했습니다.',
-      ],
+      // 섬 전체 화면에 처음 들어올 때 뜨는 '배경' 팝업(📌 배경 다시 보기로 다시 열기). 사실·출처는 config/spots.js 자료 카드와 같습니다.
+      background: {
+        title: '먼저 읽어요 — 2015년 세계유산 등재와 일본 정부 대표 발언',
+        steps: [
+          {
+            title: '2015년 7월 · 세계유산 등재 결정',
+            text: '2015년 7월, 독일 본에서 열린 제39회 유네스코 세계유산위원회가 「메이지 일본의 산업혁명 유산」의 세계유산 등재를 결정했습니다. 1850년대~1910년의 일본 산업화를 보여 주는 23개 구성자산이며, 하시마 탄광이 포함됩니다.',
+            sources: [
+              { org: 'UNESCO 세계유산위원회', title: '등재 결정 39 COM 8B.14', url: 'https://whc.unesco.org/en/decisions/6364/' },
+              { org: '대한민국 외교부', title: '보도자료 — 일본 근대산업시설 세계유산 등재 관련', url: 'https://www.mofa.go.kr/www/brd/m_4080/view.do?seq=355510' },
+            ],
+          },
+          {
+            title: '같은 자리 · 일본 정부 대표의 발언',
+            text: '같은 위원회에서 일본 정부 대표(사토 구니 대사)는 1940년대 일부 시설에서 많은 한국인 등이 본인 의사에 반해 동원되어 가혹한 조건에서 일하게 되었다는 취지로 발언했습니다. 아래에서 영어 원문과 두 정부의 번역을 비교해 보세요.',
+            sources: [
+              { org: '일본 외무성', title: '제39회 세계유산위원회 일본 대표 발언(잠정 번역)과 주석', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
+            ],
+          },
+          {
+            title: '일본 정부가 약속한 후속조치',
+            text: '같은 발언에서 일본 정부는 희생자를 기억하는 정보센터 설치 등 후속조치를 약속했습니다. 약속이 지켜지고 있는지 다섯 장소에서 확인하는 것이 특별보고관의 임무입니다.',
+            sources: [
+              { org: '일본 외무성', title: '제39회 세계유산위원회 일본 대표 발언(잠정 번역)과 주석', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
+            ],
+          },
+        ],
+        // 표현 비교 — 2015.7.5 세계유산위원회 일본 정부 대표 발언(영어 낭독)과 양국 정부 번역. 글자 그대로 인용.
+        //  short: 좁은 화면에서 보여 줄 원문 그대로의 발췌
+        compare: {
+          title: '영어 원문과 두 정부의 번역',
+          context: '2015년 7월 5일 세계유산위원회, 일본 정부 대표(사토 구니 대사) 발언',
+          rows: [
+            {
+              lang: 'en', label: '영어 원문 (위원회에서 낭독)',
+              text: '…there were a large number of Koreans and others who were brought against their will and forced to work under harsh conditions in the 1940s at some of the sites…',
+              short: '…brought against their will and forced to work under harsh conditions…',
+              mark: 'forced to work',
+              source: { org: '일본 내각관방', url: 'https://www.cas.go.jp/jp/sangyousekaiisan/pdf/h270705_siryou4.pdf' },
+            },
+            {
+              lang: 'ja', label: '일본 정부 번역 (외무성)',
+              text: '1940年代にいくつかのサイトにおいて，その意思に反して連れて来られ，厳しい環境の下で働かされた多くの朝鮮半島出身者等がいた',
+              short: '…その意思に反して連れて来られ，厳しい環境の下で働かされた…',
+              mark: '働かされた',
+              words: [
+                ['意思', 'いし', '의사, 뜻'], ['反して', 'はんして', '반하여'], ['連れて来られ', 'つれてこられ', '끌려와'],
+                ['厳しい', 'きびしい', '혹독한'], ['働かされた', 'はたらかされた', '일하게 되었다 (사역수동형: 시켜서 일함)'],
+              ],
+              source: { org: '일본 외무성', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
+            },
+            {
+              lang: 'ko', label: '한국 정부 번역',
+              text: '1940년대에 일부 시설에서 수많은 한국인과 여타 국민이 본인의 의사에 반하여 동원되어 가혹한 조건하에서 강제로 노역하였으며',
+              short: '…본인의 의사에 반하여 동원되어 가혹한 조건하에서 강제로 노역하였으며',
+              mark: '강제로 노역',
+              source: { org: '연합뉴스 한일 발언 전문', url: 'https://www.yna.co.kr/view/AKR20150705068700043' },
+            },
+          ],
+          question: '세 문장에서 어떤 차이가 보이나요? 표시한 부분을 비교해 보세요.',
+          // 접힌 영역: 두 정부의 해석(각자의 주장으로만 표기, 앱은 판정하지 않음)
+          interpret: [
+            {
+              side: 'jp', who: '일본 정부(외무성)의 주장',
+              text: '「働かされた（forced to work）」 등은 국민징용령에 따른 징용을 뜻하며, 「その政策の性質上，対象者の意思に反し徴用されたこともあったという意味」라고 설명합니다. 같은 날 기시다 외무대신은 「「forced to work」との表現等は，「強制労働」を意味するものではありません」이라고 말했습니다.',
+              source: { org: '일본 외무성', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
+            },
+            {
+              side: 'kr', who: '한국 정부(외교부)의 주장',
+              text: '국제적 기준이나 관행에 비춰 영문본이 정본이며, \'against their will\'(의사에 반해), \'forced to work\'(강제로 노역)는 강제노동을 지칭하는 일반적 표현이라고 반박했습니다.',
+              source: { org: '대한민국 정책브리핑(2015.7.7)', url: 'https://korea.kr/news/policyNewsView.do?newsId=148797711' },
+            },
+          ],
+        },
+      },
       purpose: '섬의 다섯 장소에서 한국 정부와 일본 정부의 공식 입장 해설을 보고, 양측이 함께 인정하는 사실과 갈리는 지점을 기록한 뒤 특별보고관 보고서를 직접 씁니다.',
       rules: [
         { icon: '🔎', title: '근거로 판단한다', text: '누가 말했는지보다 어떤 자료(출처·종류)에 근거했는지 확인합니다.' },
@@ -109,8 +143,6 @@ export default {
         { icon: '✍️', title: '결론은 특별보고관이 스스로', text: 'AI 해설자는 판단을 대신하지 않고, 보고서도 대신 쓰지 않습니다.' },
       ],
       sdg: 'SDG 16.10 — 정보에 대한 대중의 접근: 역사를 정확하고 공정하게 알리는 일은 정의로운 사회의 바탕입니다.',
-      care: '이 조사에는 실제 피해자의 증언이 나옵니다. 읽기 힘들면 건너뛰어도 되고, 언제든 선생님께 말해 주세요.',
-      privacy: '이름·연락처·가족 이야기는 입력하지 않습니다. 실명이 아닌 별명(또는 모둠)으로만 기록됩니다.',
     },
   },
 

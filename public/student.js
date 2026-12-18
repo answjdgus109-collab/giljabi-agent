@@ -43,26 +43,57 @@ function renderCompare(c) {
       el('b', { text: x.who }), el('p', { text: x.text }), link(x.source.url, `출처: ${x.source.org} ↗`))));
 }
 
+// 설정 문장의 **…** 만 굵게(<strong>) — innerHTML 을 쓰지 않습니다.
+const rich = (text) => String(text).split('**').map((part, i) => (i % 2 ? el('strong', { text: part }) : part));
+
 function renderBrief() {
   const b = mission.briefing;
   $('#brief-no').textContent = `MISSION · ${mission.code}`;
   $('#brief-title').replaceChildren(`특별보고관 ${data.me.id} 님은`, el('br'), '하시마(端島, 군함도)에 파견되었습니다.');
-  $('#brief-lead').replaceChildren(...b.lead.map((t) => el('p', { text: t })));
-  if (b.compare) renderCompare(b.compare);
   $('#brief-route').replaceChildren(...places.map((p, i) => el('li', {},
     el('span', { class: 'n', text: NUM[i] ?? p.id }),
     el('span', { class: 'nm', text: p.ko }))));
-  $('#brief-why').replaceChildren(...b.why.map((t) => el('p', { text: t })));
+  $('#why-summary').replaceChildren(el('span', { class: 'why-label', text: '한 줄 요약' }), ...rich(b.why.summary));
+  $('#why-paras').replaceChildren(...b.why.paragraphs.map((t) => el('p', {}, ...rich(t))));
+  $('#why-todo').replaceChildren(...b.why.todo.map((t) => el('li', {}, ...rich(t))));
   $('#brief-purpose').textContent = b.purpose;
   $('#brief-rules').replaceChildren(...b.rules.map((r, i) =>
     el('li', {}, el('span', { class: 'icon', 'aria-hidden': 'true', text: r.icon }),
       el('div', {}, el('b', { text: `${NUM[i]} ${r.title}` }), r.text))));
   $('#brief-sdg').textContent = b.sdg;
-  $('#brief-care').textContent = b.care;
-  $('#brief-privacy').textContent = b.privacy;
   $('#brief-roleplay').textContent = mission.roleplay;
+  renderBackground(b.background);
+}
+
+// ── 📌 배경 팝업 — 2015년 등재 결정 · 일본 정부 대표 발언 · 약속한 후속조치 ──
+function renderBackground(bg) {
+  $('#bg-title').textContent = bg.title;
+  $('#bg-steps').replaceChildren(...bg.steps.map((s, i) => el('li', {},
+    el('span', { class: 'n', 'aria-hidden': 'true', text: String(i + 1) }),
+    el('div', {},
+      el('b', { text: s.title }),
+      el('p', { text: s.text }),
+      el('p', { class: 'bg-src' }, ...s.sources.flatMap((x, j) => [j ? ' · ' : '', link(x.url, `출처: ${x.org} ↗`)]))))));
+  renderCompare(bg.compare);
 }
 renderBrief();
+
+const BG = { seen: Boolean(data.me.backgroundSeen), auto: false };
+const bgDialog = $('#bg-dialog');
+function openBackground() {
+  if (bgDialog.open) return;
+  bgDialog.showModal();
+  bgDialog.querySelector('.bg-inner').scrollTop = 0;
+  $('#bg-title').focus({ preventScroll: true });
+}
+$('#bg-open').addEventListener('click', openBackground);
+$('#bg-ok').addEventListener('click', () => bgDialog.close());
+bgDialog.addEventListener('click', (e) => { if (e.target === bgDialog) bgDialog.close(); });
+bgDialog.addEventListener('close', () => {
+  if (BG.seen) return;
+  BG.seen = true;
+  call('/api/seen', { method: 'POST', body: { key: 'background' } }).catch(() => {});
+});
 
 $('#start').addEventListener('click', async () => {
   try { await call('/api/start', { method: 'POST' }); location.hash = '#map'; }
@@ -574,6 +605,7 @@ $('#rot-left').addEventListener('click', () => M.map?.rotate(-1));
 $('#rot-right').addEventListener('click', () => M.map?.rotate(1));
 $('#report-btn').addEventListener('click', () => { location.hash = '#report'; });
 window.addEventListener('keydown', (e) => {
+  if (bgDialog.open) return;
   if (e.defaultPrevented || $('#map').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === 'ArrowLeft') M.map?.rotate(-1);
   else if (e.key === 'ArrowRight') M.map?.rotate(1);
@@ -724,6 +756,8 @@ function route() {
   document.body.dataset.view = view;
   window.scrollTo(0, 0);
   if (view === 'map') initMap().catch((err) => toast(err.message, 'error'));
+  // 섬 전체 화면에 처음 들어오면 배경 팝업을 한 번 띄웁니다(본 적 있는 별명은 다시 띄우지 않음).
+  if (view === 'map' && !BG.seen && !BG.auto) { BG.auto = true; openBackground(); }
   if (view === 'report') pollFeatured().finally(renderReport);
   if (view === 'gallery') pollFeatured(true);
 }

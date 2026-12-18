@@ -267,6 +267,42 @@ a { color: var(--un); }
 .note-box { border-left: 4px solid var(--brass); background: #f8f1e4; padding: 10px 12px; border-radius: 6px; font-size: 14px; }
 .note-box.privacy { border-color: var(--sea-3); background: #eef0f3; }
 
+/* '왜 파견되었나요?' — 한 줄 요약 → 짧은 문단 → 내가 할 일 (본문 16px · 줄 간격 1.75) */
+.fold-body.why-card { font-size: 16px; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+.why-card p { margin: 0 0 12px; }
+.why-card strong { color: var(--sea); font-weight: 800; }
+.why-card .fold-h { margin-top: 14px; font-size: 14px; }
+.why-summary { padding: 10px 14px; border-left: 4px solid var(--brass); border-radius: 6px; background: #f8f1e4; }
+.why-label { display: block; font-size: 12.5px; font-weight: 800; letter-spacing: .04em; color: var(--brass-d); }
+.why-todo { margin: 0 0 6px; padding-left: 24px; }
+.why-todo li { margin: 0 0 6px; padding-left: 2px; }
+
+/* 📌 배경 팝업 — 화면 가운데, '확인'·바깥 누르기·Esc 로만 닫힘 */
+.topbar .bg-short { display: none; }
+.bg-dialog {
+  width: min(760px, 94vw); max-height: 88vh; padding: 0; border: 0; border-radius: 14px;
+  background: var(--card); color: var(--ink); box-shadow: 0 24px 60px rgba(10, 14, 22, .4);
+}
+.bg-dialog[open] { display: flex; flex-direction: column; }
+.bg-dialog::backdrop { background: rgba(27, 34, 48, .62); }
+.bg-inner { overflow: auto; padding: 24px 28px 8px; font-size: 16px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.bg-kicker { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; color: var(--brass-d); }
+.bg-title { margin: 2px 0 16px; font-family: var(--serif); font-size: 23px; line-height: 1.4; color: var(--sea); word-break: keep-all; }
+.bg-title:focus { outline: none; }
+.bg-steps { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 14px; }
+.bg-steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; }
+.bg-steps .n { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 1px; border-radius: 50%; background: var(--brass); color: var(--sea); font-size: 14px; font-weight: 800; }
+.bg-steps b { display: block; color: var(--sea); }
+.bg-steps p { margin: 2px 0 0; }
+.bg-steps .bg-src { font-size: 13px; line-height: 1.5; }
+.bg-src a { color: var(--muted); }
+.bg-compare { margin: 0 0 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f2; }
+.cmp-title { margin: 0 0 2px; font-size: 16px; color: var(--sea); }
+.interpret-fold { margin-top: 12px; }
+.interpret-fold > summary { cursor: pointer; font-size: 15px; font-weight: 700; color: var(--sea); }
+.bg-actions { display: flex; justify-content: flex-end; padding: 12px 28px 16px; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 14px 14px; }
+.bg-actions .btn { min-width: 128px; }
+
 /* ③ 조사 맵 — 3D 화면 전체 + 위 반투명 바 + 진행 칩 + 아래 ◀ 힌트 ▶ + 장소 패널(넓으면 오른쪽, 좁으면 아래) */
 .map-wrap {
   --inset-r: 0px; --inset-b: 0px; --hud-b: 110px;
@@ -876,7 +912,11 @@ body[data-view="map"] #toast { top: var(--toast-top, 180px); bottom: auto; left:
   .notes-aside { position: static; }
   .gallery-grid { grid-template-columns: minmax(0, 1fr); }
   .topbar .gl-text { display: none; }
+  .topbar .bg-text { display: none; }
+  .topbar .bg-short { display: inline; }
   .topbar .brand-short { font-size: 14.5px; }
+  .bg-inner { padding: 16px 16px 6px; }
+  .bg-actions { padding: 10px 16px 12px; }
 }
 @media (max-width: 380px) {
   .topbar .brand img { display: none; }

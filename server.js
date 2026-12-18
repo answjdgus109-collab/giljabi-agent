@@ -73,7 +73,18 @@ function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
     done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [],
+    backgroundSeen: Boolean(p.seen?.background),
     report: reportOf(p.id)?.status ?? null };
+}
+
+// 한 번 본 안내(배경 팝업)는 별명 기록에 남겨, 같은 별명으로 다시 들어오면 자동으로 띄우지 않습니다.
+const SEEN_KEYS = ['background'];
+async function markSeen(req, res) {
+  const user = requireRole(req, 'student');
+  const { key } = await readJson(req);
+  if (!SEEN_KEYS.includes(key)) throw fail(400, '없는 안내입니다.');
+  await updateProgress(user.id, (p) => { p.seen ??= {}; p.seen[key] ??= now(); p.lastSeen = now(); });
+  send(res, 200, summary(progressOf(user.id)));
 }
 
 const addFlags = (id, flags) => (flags.length ? updateProgress(id, (p) => { p.flags.push(...flags); }) : null);
@@ -394,6 +405,7 @@ const server = http.createServer(async (req, res) => {
         await updateProgress(user.id, (p) => { p.startedAt ??= now(); p.lastSeen = now(); });
         return send(res, 200, summary(progressOf(user.id)));
       }
+      case 'POST /api/seen': return await markSeen(req, res);
       case 'GET /api/spots': {
         const user = requireRole(req, 'student');
         const p = progressOf(user.id);
