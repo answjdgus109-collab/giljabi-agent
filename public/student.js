@@ -60,7 +60,6 @@ function renderBrief() {
   $('#why-summary').replaceChildren(el('span', { class: 'why-label', text: '한 줄 요약' }), ...rich(b.why.summary));
   $('#why-paras').replaceChildren(...b.why.paragraphs.map((t) => el('p', {}, ...rich(t))));
   $('#why-todo').replaceChildren(...b.why.todo.map((t) => el('li', {}, ...rich(t))));
-  $('#brief-purpose').textContent = b.purpose;
   $('#brief-rules').replaceChildren(...b.rules.map((r, i) =>
     el('li', {}, el('span', { class: 'icon', 'aria-hidden': 'true', text: r.icon }),
       el('div', {}, el('b', { text: `${NUM[i]} ${r.title}` }), r.text))));

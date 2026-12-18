@@ -1092,3 +1092,4 @@ body[data-view="think"] .think-link { background: var(--brass); color: var(--sea
 .my-code { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
 .my-code b { letter-spacing: .15em; color: var(--sea); }
 .code-tag { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+.why-sdg { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13.5px; color: var(--muted); }
