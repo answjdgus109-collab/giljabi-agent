@@ -213,6 +213,8 @@ const doneIds = () => M.data.spots.filter((s) => stateOf(s.id).done).map((s) => 
 // 장소는 ①부터 차례로 열립니다(서버와 같은 규칙). 완료한 장소는 언제든 다시 볼 수 있어요.
 function blockerOf(id) {
   if (stateOf(id).done) return null;
+  // 시연용 사이트: ①을 마치면 나머지 장소가 모두 열림(서버와 같음)
+  if (M.data.me?.openAfterFirst && stateOf(M.data.spots[0].id).done) return null;
   for (const s of M.data.spots) {
     if (s.id === id) return null;
     if (!stateOf(s.id).done) return s;
@@ -839,11 +841,12 @@ function fieldRow(x, value) {
 }
 
 function reportForm(d) {
-  const vals = d.report?.fields ?? {};
+  const vals = d.report?.fields ?? d.prefill ?? {};
   return el('form', { class: 'card report-form', id: 'report-form', novalidate: true,
     onsubmit: (e) => { e.preventDefault(); saveReportForm(true); } },
   el('p', { class: 'report-doc-title', text: d.form.title }),
   el('p', { class: 'notice', text: '✍️ 보고서는 특별보고관이 직접 씁니다. AI 가이드는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
+  d.prefill && !d.report && el('p', { class: 'notice demo-prefill', text: '🎬 시연용 사이트라 예시 글이 미리 들어 있어요. 실제 수업에서는 빈 칸에서 시작하고, 학생이 직접 써요. [💾 임시 저장]을 누르기 전까지는 저장되지 않아요.' }),
   el('div', { class: 'paste-row' },
     el('button', { type: 'button', class: 'btn ghost', text: '📎 질문지 답 붙이기', onclick: pasteThinking }),
     el('span', { class: 'hint', text: '📝 생각 질문지에 쓴 내 답을 정해진 칸에 그대로 옮겨요(AI가 고치지 않아요). 붙인 뒤 내 말로 다듬으세요.' })),

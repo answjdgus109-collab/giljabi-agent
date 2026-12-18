@@ -781,6 +781,8 @@ async function stage5() {
     await s.post('/api/spot/note', { spot: 1, text: '번역이 다르다.' }, fresh);
     const one = await s.post('/api/spot/complete', { spot: 1 }, fresh);
     check('[5] 수업용 사이트: ① 한 곳만 마치면 보고서 아직 잠김', one.json?.me?.reportUnlocked === false);
+    check('[5] 수업용 사이트: ① 다음에도 ③은 잠김(② 먼저)', (await s.post('/api/spot/view', { spot: 3, side: 'kr' }, fresh)).status === 409);
+    check('[5] 수업용 사이트: 보고서 예시 글 없음', !('prefill' in (await s.get('/api/report', ok.json.token)).json));
   } finally { await s.stop(); }
   // 시연용 사이트(DEMO_SITE=1): ① 한 곳만 마쳐도 보고서가 열림
   const d = await startServer({ port: 3994, password: PASSWORD, env: { DEMO_SITE: '1' } });
@@ -793,6 +795,13 @@ async function stage5() {
     const r1 = await d.post('/api/spot/complete', { spot: 1 }, tk);
     const rep = await d.get('/api/report', tk);
     check('[5] 시연용 사이트: ① 한 곳만 마쳐도 보고서 열림', r1.json?.me?.reportUnlocked === true && rep.json?.unlocked === true && (await d.get('/api/info')).json?.demoSite === true);
+    check('[5] 시연용 사이트: ① 다음엔 ⑤까지 모두 열림(③·⑤ 바로 보기 가능)', (await d.post('/api/spot/view', { spot: 3, side: 'kr' }, tk)).status === 200
+      && (await d.post('/api/spot/view', { spot: 5, side: 'jp' }, tk)).status === 200);
+    check('[5] 시연용 사이트: 보고서 처음 열면 칸마다 예시 글(prefill), 저장 전에는 보고서 없음', rep.json?.report === null
+      && rep.json?.form?.fields?.every((f) => (Array.isArray(rep.json.prefill?.[f.key]) ? rep.json.prefill[f.key].length : String(rep.json.prefill?.[f.key] ?? '').trim())));
+    const saved = await d.post('/api/report', { fields: rep.json.prefill, submit: true }, tk);
+    check('[5] 시연용 예시 글은 그대로 제출 가능(필수 칸·안전 필터 통과)', saved.status === 200 && saved.json?.report?.status === 'submitted', JSON.stringify(saved.json));
+    check('[5] 저장한 뒤에는 예시 글을 다시 주지 않음', !('prefill' in (await d.get('/api/report', tk)).json));
   } finally { await d.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 

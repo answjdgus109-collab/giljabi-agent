@@ -10,6 +10,7 @@ import { randomUUID, randomInt, timingSafeEqual, createHash } from 'node:crypto'
 import config from './config/mission.js';
 import { STANDARDS, SUMMARY_NOTE } from './config/standards.js';
 import { THINKING } from './config/thinking.js';
+import { DEMO_REPORT } from './config/demo.js';
 import { reportText } from './public/paste.js';
 import { spots, publicSpots, spotById, SOURCE_TYPES, STANCES, TESTIMONY_CARE, PANO_URL, ARTS_STORY_URL } from './config/spots.js';
 import { createStore } from './lib/store.js';
@@ -84,7 +85,7 @@ const allFeatured = () => store.get('featured.json', []);
 function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
-    done, total: spots.length, reportUnlocked: done === spots.length || done >= REPORT_AFTER, reportAfter: Math.min(REPORT_AFTER, spots.length), flags: p.flags ?? [],
+    done, total: spots.length, reportUnlocked: done === spots.length || done >= REPORT_AFTER, reportAfter: Math.min(REPORT_AFTER, spots.length), openAfterFirst: DEMO_SITE, flags: p.flags ?? [],
     backgroundSeen: Boolean(p.seen?.spot1),
     report: reportOf(p.id)?.status ?? null };
 }
@@ -132,6 +133,8 @@ function spotFrom(body) {
 // 이미 완료한 장소는 언제든 다시 볼 수 있습니다(잠금 전에 순서 없이 완료한 기록도 그대로 둠).
 function blockingSpot(p, spot) {
   if (p?.spots?.[spot.id]?.done) return null;
+  // 시연용 사이트: ①을 마치면 나머지 장소가 모두 열림
+  if (DEMO_SITE && p?.spots?.[spots[0].id]?.done) return null;
   for (const s of spots) {
     if (s.id === spot.id) return null;
     if (!p?.spots?.[s.id]?.done) return s;
@@ -233,8 +236,9 @@ function getReport(req, res) {
   const user = requireRole(req, 'student');
   const p = progressOf(user.id);
   const me = summary(p);
+  const report = reportOf(user.id) ?? null;
   send(res, 200, { unlocked: me.reportUnlocked, me, form: config.report,
-    report: reportOf(user.id) ?? null, notes: reportNotes(p) });
+    report, notes: reportNotes(p), ...(DEMO_SITE && !report ? { prefill: DEMO_REPORT } : {}) });
 }
 
 async function saveReport(req, res) {
