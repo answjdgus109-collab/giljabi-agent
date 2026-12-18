@@ -229,10 +229,10 @@ async function stage2() {
     check('[2] 일본어 읽기 미션 없음(문화·역사 수업)', list.length && list.every((x) => !('mission' in x)) && !('mission' in spots[0]));
     check('[2] 화면용 장소 이름은 한국어(ko·about), 일본어 표기는 데이터로만', list.every((x) => x.ko && x.about && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(x.ko + x.about)));
     check('[2] 일본 측: 정부 원문 한 문장 + 출처', list.every((x) => x.jp.original?.ja && x.jp.original.source?.url));
-    // 기본 해설(lead)에도 출처: 모든 장소·양측 lead 에 leadSources 가 있고, 그 url 은 그 장소의 같은 측 카드나 공통 확인 사실에 있어야 함
+    // 기본 해설(lead)에도 출처: 모든 장소·양측 lead 에 leadSources 가 있고, 그 url 은 그 장소의 같은 측 카드나 공통 확인 사실·쟁점 상자 출처에 있어야 함
     const badLead = list.flatMap((x) => ['kr', 'jp'].flatMap((side) => {
       const d = x[side];
-      const urls = new Set([x.fact?.source?.url, d.original?.source?.url, ...(d.sources ?? []).map((c) => c.url)].filter(Boolean));
+      const urls = new Set([x.fact?.source?.url, d.original?.source?.url, ...(d.sources ?? []).map((c) => c.url), ...(x.contextSources ?? []).map((c) => c.url)].filter(Boolean));
       const ls = d.leadSources ?? [];
       if (!d.lead || !ls.length) return [`${x.id}${side}: 출처 없음`];
       return ls.filter((c) => !c.url || !urls.has(c.url) || !c.org || !c.title).map((c) => `${x.id}${side}: ${c.url}`);
@@ -262,7 +262,7 @@ async function stage2() {
     check('[2] 말풍선 주어가 각 정부·기관', list.every((x) => /^한국 (정부|대법원)/.test(x.kr.bubble) && /^일본 정부/.test(x.jp.bubble)));
     // 지시어 회귀: 앞에서 소개하지 않은 대상을 가리키는 말(인용·원문·번역 제외, ①의 쟁점 두 번째 문장은 첫 문장이 소개)
     const DEICTIC = [/(?<![가-힣])이 발언/, /(?<![가-힣])이 결정/, /그때/, /해당 조치/, /위 내용/, /(?<![가-힣])이 탄광/, /(?<![가-힣])이 유산/, /그 정책/, /같은 발언/, /그동안의/,
-      /약속한 (?!정보센터 설치 등)/, /(?<!(?:정보센터 설치 등|등재 결정에 따른 일본의) '?)후속조치/, /(?<!일본 )대표 발언/];
+      /약속한 (?!정보센터 설치 등|'희생자를 기억하는 조치')/, /(?<!(?:정보센터 설치 등|등재 결정에 따른 일본의) '?)후속조치(?!는 2015년)/, /(?<!일본 )대표 발언/];
     const unquote = (t = '') => t.replace(/["“][^"”]*["”]/g, '');
     const deictic = list.flatMap((x) => {
       const fields = { issue: x.issue, question: x.question, fact: x.fact?.text, context: x.context?.split(/(?<=\.)\s+/)[0],
@@ -271,6 +271,10 @@ async function stage2() {
       return Object.entries(fields).flatMap(([k, v]) => DEICTIC.filter((re) => re.test(unquote(v))).map((re) => `${x.id}.${k} ${re.source}`));
     });
     check('[2] 맥락 없는 지시어(이 발언·그때·약속한 후속조치 등) 없음', !deictic.length, deictic.join(', '));
+    // 정보센터가 없다는 뜻으로 읽히지 않게: '정보센터'와 '찾아볼 수 없/불이행/보이지 않'이 한 문장에 함께 나오지 않음
+    const centreMix = list.flatMap((x) => ['kr', 'jp'].flatMap((side) => [x[side].lead, x[side].bubble, ...(x[side].sources ?? []).map((c) => c.summary)]
+      .flatMap((t) => (t ?? '').split(/(?<=[.다])\s+/)).filter((s) => /정보센터/.test(s) && /찾아볼 수 없|불이행|보이지 않/.test(s)).map((s) => `${x.id}${side}: ${s}`)));
+    check('[2] 정보센터 약속과 \'미흡\' 주장은 다른 문장(센터 미설치로 읽히지 않음)', !centreMix.length, centreMix.join(' | '));
     check('[2] 360° 실제 현장 링크(키 없음)', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=pano/.test(sp.json?.links?.pano ?? '') && !/key=/.test(sp.json.links.pano));
 
     const id = spots[0].id;
