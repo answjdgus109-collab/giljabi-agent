@@ -128,11 +128,12 @@ function blockerOf(id) {
 const lockedIds = () => M.data.spots.filter((s) => blockerOf(s.id)).map((s) => s.id);
 const lockMessage = (b) => `①부터 차례로 조사해요. 먼저 ${num(b.id)} ${b.ko} 조사를 마치세요.`;
 
-// 조사 완료 조건(서버와 같음): 두 해설 보기 + 수첩 1줄
+// 조사 완료 조건(서버와 같음): 두 해설 보기 + 해설자에게 질문 1개 이상 + 수첩 1줄
 function missingOf(st) {
   return [
     !st.kr && '한국 측 해설 보기',
     !st.jp && '일본 측 해설 보기',
+    !(st.asks > 0) && '💬 해설자에게 질문 1개',
     !st.note?.trim() && '📝 수첩 1줄',
   ].filter(Boolean);
 }
@@ -319,7 +320,7 @@ function setCollapsed(collapsed) {
 }
 
 // ── 장소 패널 ──
-// 한 장소의 흐름: ① 두 해설 보기 → ② (선택) 해설자에게 질문 → ③ 수첩 한 줄 쓰고 조사 완료
+// 한 장소의 흐름: ① 두 해설 보기 → ② 해설자에게 질문(필수, 1개 이상) → ③ 수첩 한 줄 쓰고 조사 완료
 // 공통 확인 사실·원문·자료 카드·제3자 자료는 맨 아래 '근거 자료 보기' 하나에 접어 둡니다.
 // 외국어 원문은 한국어 뜻을 먼저 보이고, 원문은 그 아래에 작게 붙입니다.
 const LANG_NAME = { ja: '일본어', en: '영어' };
@@ -364,13 +365,13 @@ function steps(s) {
   const heard = [st.kr, st.jp].filter(Boolean).length;
   const items = [
     { n: '①', text: `두 해설 보기 ${heard}/2`, ok: heard === 2 },
-    { n: '②', text: st.asks ? `질문 ${st.asks}번` : '궁금하면 질문 (선택)', ok: st.asks > 0, optional: true },
+    { n: '②', text: st.asks ? `질문 ${st.asks}번` : '해설자에게 질문 1개', ok: st.asks > 0 },
     { n: '③', text: st.done ? '조사 완료' : '수첩 한 줄 → 조사 완료', ok: Boolean(st.done) },
   ];
-  const cur = st.done ? -1 : heard < 2 ? 0 : 2;
+  const cur = st.done ? -1 : heard < 2 ? 0 : !(st.asks > 0) ? 1 : 2;
   return el('ol', { class: 'steps', id: 'steps', 'aria-label': '이 장소에서 할 일' },
     ...items.map((x, i) => el('li', {
-      class: [x.ok && 'ok', i === cur && 'now', x.optional && 'opt'].filter(Boolean).join(' '),
+      class: [x.ok && 'ok', i === cur && 'now'].filter(Boolean).join(' '),
       'aria-current': i === cur ? 'step' : null,
     }, el('b', { text: x.ok ? '✓' : x.n }), el('span', { text: x.text }))));
 }
@@ -469,7 +470,7 @@ function askBox(s) {
     onclick: () => { M.askSide = side; segs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === side))); },
   }, el('img', { class: 'flag', src: SIDE[side].flag, alt: '' }), side === 'kr' ? '한국 측에게' : '일본 측에게'));
   return el('section', { class: 'box ask-box' },
-    el('h3', {}, '💬 ② 해설자에게 질문 ', el('small', { text: '선택 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
+    el('h3', {}, '💬 ② 해설자에게 질문 ', el('small', { text: '필수 · 1개 이상 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
     el('div', { class: 'seg-group', role: 'group', 'aria-label': '누구에게 물을까요?' }, ...segs),
     el('div', { class: 'samples', 'aria-label': '질문 예시' },
       ...SAMPLES.map((q, i) => el('button', { type: 'button', class: i === 2 ? 'sample key' : 'sample', text: q, onclick: () => ask(s, q, form) }))),
@@ -647,7 +648,8 @@ window.addEventListener('keydown', (e) => {
 // ── ④ 특별보고관 보고서 — 학생이 직접 씀. 5곳 완료 시 열림, 제출하면 교사에게 전달 ──
 const R = { data: null };
 
-const fieldsView = (form, fields) => form.fields.filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
+// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다.
+const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
   el('h4', { text: x.label }),
   x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
 

@@ -563,7 +563,6 @@ a { color: var(--un); }
 .steps li b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--mist); color: var(--muted); font-size: 12px; }
 .steps li.ok { background: var(--ok-l); border-color: rgba(47, 125, 91, .45); color: var(--ok); }
 .steps li.ok b { background: var(--ok); color: #fff; }
-.steps li.opt:not(.ok) { background: transparent; border: 1px dashed #a9a192; }
 .steps li.now { border: 2px solid var(--sea); padding: 5px 7px; color: var(--sea); }
 .steps li.now b { background: var(--sea); color: #fff; }
 .step-label { margin: 0; font-size: 14px; color: var(--sea); }

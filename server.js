@@ -91,7 +91,8 @@ const addFlags = (id, flags) => (flags.length ? updateProgress(id, (p) => { p.fl
 
 // ── 장소 조사 ───────────────────────────────────────────
 // 장소별 기록: { kr, jp (해설 열람), note, noteAt, asks, done, doneAt }
-// 조사 완료 조건: 한국 측 해설 + 일본 측 해설 + 보고관 수첩 1줄
+// 조사 완료 조건: 한국 측 해설 + 일본 측 해설 + 해설자에게 질문 1개 이상(어느 쪽이든) + 보고관 수첩 1줄
+// 질문은 안전 필터를 통과해 답을 받은 것만 셉니다(데모 답변 포함). 이미 완료한 기록은 그대로 둡니다.
 const NOTE_MAX = 1000;
 const QUESTION_MAX = 300;
 const spotState = (p, id) => (p.spots[id] ??= { kr: false, jp: false, note: '', done: false });
@@ -100,6 +101,7 @@ function missingFor(st) {
   const missing = [];
   if (!st?.kr) missing.push('한국 측 해설 보기');
   if (!st?.jp) missing.push('일본 측 해설 보기');
+  if (!(st?.asks > 0)) missing.push('해설자에게 질문 1개 이상');
   if (!st?.note?.trim()) missing.push('보고관 수첩 1줄 이상');
   return missing;
 }

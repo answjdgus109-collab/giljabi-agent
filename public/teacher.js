@@ -27,7 +27,8 @@ function reportBadge(s) {
   return el('span', { class: 'badge', text: s.reportUnlocked ? '열림 · 아직 안 씀' : '🔒' });
 }
 
-const fieldsView = (form, fields) => form.fields.filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
+// 지금 항목 + (예전에 쓴 보고서에만 있는) 옛 항목. 값이 있는 칸만 보입니다.
+const fieldsView = (form, fields) => [...form.fields, ...(form.legacy ?? [])].filter((x) => fields?.[x.key]).map((x) => el('section', { class: 'rv' },
   el('h4', { text: x.label }),
   x.tags ? el('span', { class: 'tag', text: `〔${fields[x.key]}〕` }) : el('p', { lang: x.lang, text: fields[x.key] })));
 

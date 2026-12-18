@@ -214,7 +214,10 @@ async function stage2() {
   // 순서 잠금 전에 ③만 먼저 완료한 예전 기록(지우지 않고 그대로 이어져야 함)
   const legacy = { '2-15': { id: '2-15', kind: 'student', createdAt: '2026-12-18T10:00:00.000Z', lastSeen: '2026-12-18T10:30:00.000Z', flags: [],
     spots: { 3: { kr: true, jp: true, note: '예전 기록', noteAt: '2026-12-18T10:20:00.000Z', done: true, doneAt: '2026-12-18T10:21:00.000Z' } } } };
-  const s = await startServer({ port: 3989, password: PASSWORD, seed: { 'progress.json': legacy } });
+  // 보고서 5번(やさしい日本語)이 있던 때 제출한 옛 보고서 — 교사 화면·전시실에서 그대로 보여야 함
+  const oldReport = { '2-15': { id: '2-15', status: 'submitted', createdAt: '2026-12-18T10:40:00.000Z', updatedAt: '2026-12-18T10:50:00.000Z', submittedAt: '2026-12-18T10:50:00.000Z',
+    fields: { facts: '예전 사실', divideTag: '해석', divide: '예전 설명', judge: '예전 판단', recommend: '예전 권고', yasashii: '端島には 炭坑が ありました。', reflect: '' } } };
+  const s = await startServer({ port: 3989, password: PASSWORD, seed: { 'progress.json': legacy, 'reports.json': oldReport } });
   try {
     for (const [file, type] of [['/map3d.js', 'text/javascript'], ['/vendor/three/three.module.min.js', 'text/javascript'], ['/flag-kr.svg', 'image/svg+xml'], ['/flag-jp.svg', 'image/svg+xml']]) {
       const r = await s.get(file);
@@ -298,7 +301,8 @@ async function stage2() {
     check('[2] 순서 잠금: 막힌 요청은 기록에 남지 않음', [2, 3, 5].every((sid) => !untouched[sid]), JSON.stringify(untouched));
 
     const early = await s.post('/api/spot/complete', { spot: id }, T);
-    check('[2] 조건 미충족 조사 완료 → 409 + 남은 일 3개(두 해설·수첩)', early.status === 409 && early.json?.missing?.length === 3, JSON.stringify(early.json));
+    check('[2] 조건 미충족 조사 완료 → 409 + 남은 일 4개(두 해설·질문·수첩)', early.status === 409 && early.json?.missing?.length === 4
+      && early.json.missing.includes('해설자에게 질문 1개 이상'), JSON.stringify(early.json));
 
     const kr = await s.post('/api/spot/view', { spot: id, side: 'kr' }, T);
     check('[2] 한국 측 해설 열람 저장', kr.status === 200 && kr.json.spot.kr === true && kr.json.spot.jp === false);
@@ -307,11 +311,19 @@ async function stage2() {
     const fam = await s.post('/api/spot/note', { spot: id, text: '우리 할아버지가 징용으로 끌려가셨어요' }, T);
     check('[2] 수첩에 가족 피해사 → 422 (선생님께 직접)', fam.status === 422 && fam.json?.error?.includes('선생님'));
     const half = await s.post('/api/spot/complete', { spot: id }, T);
-    check('[2] 일부만 → 409 (일본 측 해설·수첩)', half.status === 409 && half.json.missing.length === 2, JSON.stringify(half.json));
+    check('[2] 일부만 → 409 (일본 측 해설·질문·수첩)', half.status === 409 && half.json.missing.length === 3, JSON.stringify(half.json));
 
     await s.post('/api/spot/view', { spot: id, side: 'jp' }, T);
     const n = await s.post('/api/spot/note', { spot: id, text: '두 해설은 같은 부두를 보고도 강조하는 시기가 달랐다.' }, T);
     check('[2] 수첩 저장', n.status === 200 && n.json.saved && n.json.spot.note.includes('부두') && n.json.spot.noteAt);
+    const noAsk = await s.post('/api/spot/complete', { spot: id }, T);
+    check('[2] 질문 없이 조사 완료 → 409 + 이유(해설자에게 질문 1개 이상)', noAsk.status === 409 && noAsk.json?.missing?.join() === '해설자에게 질문 1개 이상'
+      && noAsk.json.error.includes('질문'), JSON.stringify(noAsk.json));
+    const blockedAsk = await s.post('/api/spot/ask', { spot: id, side: 'kr', question: '제 번호 010-1234-5678 로 알려 주세요' }, T);
+    const stillNo = await s.post('/api/spot/complete', { spot: id }, T);
+    check('[2] 안전 필터에 막힌 질문(422)은 질문으로 세지 않음', blockedAsk.status === 422 && stillNo.status === 409 && !stillNo.json?.spot, JSON.stringify(stillNo.json));
+    const asked = await s.post('/api/spot/ask', { spot: id, side: 'jp', question: '강제 동원은 어떻게 설명하나요?' }, T);
+    check('[2] 데모 답변 질문은 셈(spot.asks 1)', asked.status === 200 && asked.json.mock === true && asked.json.spot.asks === 1, JSON.stringify(asked.json?.spot));
     const done = await s.post('/api/spot/complete', { spot: id }, T);
     check('[2] 조건 충족 → 조사 완료 1/5', done.status === 200 && done.json.spot.done === true && done.json.me.done === 1 && done.json.me.total === 5);
     check('[2] 보고서는 5곳 완료 전 잠김 → 423', (await s.post('/api/report', {}, T)).status === 423);
@@ -327,9 +339,19 @@ async function stage2() {
     const L = await s.post('/api/login/student', { id: '2-15' });
     const lv = await s.post('/api/spot/view', { spot: 3, side: 'kr' }, L.json?.token);
     const lnext = await s.post('/api/spot/view', { spot: 4, side: 'kr' }, L.json?.token);
-    check('[2] 순서 잠금: 예전에 ③만 완료한 기록은 유지·③ 다시 보기 가능, ④는 ① 먼저',
+    check('[2] 순서 잠금: 예전에 ③만 완료한 기록(질문 기록 없음)은 유지·③ 다시 보기 가능, ④는 ① 먼저',
       L.json?.resumed === true && lv.status === 200 && lv.json?.spot?.done === true && lv.json.me.done === 1 && lnext.status === 409 && lnext.json?.next === 1,
       `${lv.status} ${lnext.status} ${JSON.stringify(lnext.json)}`);
+
+    // 옛 보고서(5번 やさしい日本語 칸 있음): 교사 상세·공유·전시실에서 그대로 보이고, 새 양식에는 5번이 없음
+    const t = (await s.post('/api/login/teacher', { password: PASSWORD })).json.token;
+    const od = await s.get('/api/teacher/report?id=2-15', t);
+    check('[2] 옛 보고서 교사 상세 200 + 옛 칸은 legacy로 표시', od.status === 200 && od.json.report?.fields?.yasashii?.startsWith('端島')
+      && !od.json.form.fields.some((f) => f.key === 'yasashii') && od.json.form.legacy?.some((f) => f.key === 'yasashii'), JSON.stringify(od.json?.form?.legacy));
+    const ofe = await s.post('/api/teacher/feature', { id: '2-15' }, t);
+    const oshow = await s.get('/api/featured', T);
+    check('[2] 옛 보고서 공유 → 전시실에 옛 칸 그대로', ofe.status === 200 && oshow.status === 200 && oshow.json.items[0]?.fields?.yasashii?.startsWith('端島')
+      && oshow.json.form?.legacy?.length === 1, JSON.stringify(oshow.json?.items?.[0]));
   } finally { await s.stop(); }
 }
 
@@ -339,7 +361,6 @@ const FULL_REPORT = {
   divide: '① 桟橋에서 한국 정부는 강제노동으로, 일본 정부는 징용으로 설명했다. ⑤ 30号棟에서는 생활 모습과 증언이 달랐다.',
   judge: '공문서와 증언을 함께 본 한국 측 근거가 더 구체적이었다.',
   recommend: '정보센터에 피해자 증언을 함께 전시해야 한다.',
-  yasashii: '端島には 炭坑が ありました。1940年代に 働かされた 人たちが いました。みんなで 歴史を 覚えましょう。',
 };
 
 async function stage3() {
@@ -396,11 +417,13 @@ async function stage3() {
 
     // ── 보고서: 잠금 → 5곳 완료 → 임시 저장 → 빈칸 → 제출 ──
     const locked = await s.get('/api/report', A);
-    check('[3] 보고서: 5곳 완료 전 unlocked:false', locked.status === 200 && locked.json.unlocked === false && locked.json.form?.fields?.length === 7);
+    check('[3] 보고서: 5곳 완료 전 unlocked:false, 항목 6개(5번 やさしい日本語 없음)', locked.status === 200 && locked.json.unlocked === false
+      && locked.json.form?.fields?.length === 6 && !locked.json.form.fields.some((f) => f.key === 'yasashii' || f.lang === 'ja'));
     check('[3] 보고서: 5곳 완료 전 저장 → 423', (await s.post('/api/report', { fields: FULL_REPORT }, A)).status === 423);
     for (const sp of spots) {
       await s.post('/api/spot/view', { spot: sp.id, side: 'kr' }, A);
       await s.post('/api/spot/view', { spot: sp.id, side: 'jp' }, A);
+      await s.post('/api/spot/ask', { spot: sp.id, side: 'jp', question: '세계유산 등재와 어떤 관련이 있나요?' }, A);
       await s.post('/api/spot/note', { spot: sp.id, text: `${sp.ko}: 두 해설이 강조하는 시기가 달랐다.` }, A);
       await s.post('/api/spot/complete', { spot: sp.id }, A);
     }
@@ -410,13 +433,14 @@ async function stage3() {
     const draft = await s.post('/api/report', { fields: { facts: FULL_REPORT.facts } }, A);
     check('[3] 임시 저장 → draft', draft.status === 200 && draft.json.report.status === 'draft' && draft.json.report.fields.facts);
     const miss = await s.post('/api/report', { fields: { facts: FULL_REPORT.facts }, submit: true }, A);
-    check('[3] 빈칸 있는 제출 → 400 + 빈 항목 목록(임시 저장은 됨)', miss.status === 400 && miss.json.missing?.length === 5 && miss.json.report.status === 'draft', JSON.stringify(miss.json?.missing));
+    check('[3] 빈칸 있는 제출 → 400 + 빈 항목 목록(임시 저장은 됨)', miss.status === 400 && miss.json.missing?.length === 4 && miss.json.report.status === 'draft', JSON.stringify(miss.json?.missing));
     const badTag = await s.post('/api/report', { fields: { ...FULL_REPORT, divideTag: '정답' }, submit: true }, A);
     check('[3] 정해진 쟁점 태그 밖 → 빈칸 취급 400', badTag.status === 400 && badTag.json.missing?.length === 1);
     const piiR = await s.post('/api/report', { fields: { ...FULL_REPORT, reflect: '연락은 010-1234-5678 로 주세요' }, submit: true }, A);
     check('[3] 보고서에 연락처 → 422 + 해당 칸', piiR.status === 422 && piiR.json.field === 'reflect');
-    const sub = await s.post('/api/report', { fields: FULL_REPORT, submit: true }, A);
+    const sub = await s.post('/api/report', { fields: { ...FULL_REPORT, yasashii: '端島には 炭坑が ありました。' }, submit: true }, A);
     check('[3] 모든 칸 채워 제출 → submitted', sub.status === 200 && sub.json.report.status === 'submitted' && sub.json.report.submittedAt && sub.json.me.report === 'submitted');
+    check('[3] 없어진 5번 칸(yasashii)을 보내도 저장하지 않음', sub.json?.report?.fields && !('yasashii' in sub.json.report.fields), JSON.stringify(sub.json?.report?.fields));
     check('[3] 제출 후 다시 저장 → 409', (await s.post('/api/report', { fields: FULL_REPORT }, A)).status === 409);
 
     // ── 교사: 목록 → 상세 → 우수 보고서 공유 → 학생 화면 전시실 ──
