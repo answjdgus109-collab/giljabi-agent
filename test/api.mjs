@@ -774,7 +774,26 @@ async function stage5() {
     const ok = await s.post('/api/login/student', { nickname: '파도소리', code: '3333' });
     const report = await s.get('/api/report', ok.json?.token);
     check('[5] 시연용 번호로 입장 → 보고서 열림(5곳 완료)', ok.status === 200 && report.json?.unlocked === true);
-  } finally { await s.stop(); rmSync(dir, { recursive: true, force: true }); }
+    const fresh = (await s.post('/api/login/student', { nickname: '수업학생' })).json.token;
+    await s.post('/api/start', {}, fresh);
+    for (const side of ['kr', 'jp']) await s.post('/api/spot/view', { spot: 1, side }, fresh);
+    await s.post('/api/spot/ask', { spot: 1, side: 'kr', question: '강제 동원은 어떻게 설명하나요?' }, fresh);
+    await s.post('/api/spot/note', { spot: 1, text: '번역이 다르다.' }, fresh);
+    const one = await s.post('/api/spot/complete', { spot: 1 }, fresh);
+    check('[5] 수업용 사이트: ① 한 곳만 마치면 보고서 아직 잠김', one.json?.me?.reportUnlocked === false);
+  } finally { await s.stop(); }
+  // 시연용 사이트(DEMO_SITE=1): ① 한 곳만 마쳐도 보고서가 열림
+  const d = await startServer({ port: 3994, password: PASSWORD, env: { DEMO_SITE: '1' } });
+  try {
+    const tk = (await d.post('/api/login/student', { nickname: '시연학생' })).json.token;
+    await d.post('/api/start', {}, tk);
+    for (const side of ['kr', 'jp']) await d.post('/api/spot/view', { spot: 1, side }, tk);
+    await d.post('/api/spot/ask', { spot: 1, side: 'kr', question: '강제 동원은 어떻게 설명하나요?' }, tk);
+    await d.post('/api/spot/note', { spot: 1, text: '번역이 다르다.' }, tk);
+    const r1 = await d.post('/api/spot/complete', { spot: 1 }, tk);
+    const rep = await d.get('/api/report', tk);
+    check('[5] 시연용 사이트: ① 한 곳만 마쳐도 보고서 열림', r1.json?.me?.reportUnlocked === true && rep.json?.unlocked === true && (await d.get('/api/info')).json?.demoSite === true);
+  } finally { await d.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 
 const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3, 4: stage4, 5: stage5 };

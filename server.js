@@ -29,6 +29,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || process.env.TEACHER_PIN || '';
 // 🎬 시연용 사이트(npm run demo)면 화면에 '시연용' 표시
 const DEMO_SITE = process.env.DEMO_SITE === '1';
+// 시연용 사이트에서는 장소를 몇 곳만 마쳐도 보고서가 열립니다(기본 1곳). 수업용 사이트는 다섯 곳 모두.
+const REPORT_AFTER = DEMO_SITE ? Math.max(1, Number(process.env.DEMO_REPORT_AFTER) || 1) : Infinity;
 
 const store = createStore(process.env.DATA_DIR || join(ROOT, 'data'));
 const auth = createAuth({ secret: store.secret(), ids: config.ids, teacherPassword: TEACHER_PASSWORD });
@@ -82,7 +84,7 @@ const allFeatured = () => store.get('featured.json', []);
 function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
-    done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [],
+    done, total: spots.length, reportUnlocked: done === spots.length || done >= REPORT_AFTER, reportAfter: Math.min(REPORT_AFTER, spots.length), flags: p.flags ?? [],
     backgroundSeen: Boolean(p.seen?.spot1),
     report: reportOf(p.id)?.status ?? null };
 }
@@ -239,7 +241,7 @@ async function saveReport(req, res) {
   const user = requireRole(req, 'student');
   const body = await readJson(req);
   const me = summary(progressOf(user.id));
-  if (!me.reportUnlocked) return send(res, 423, { error: `${me.total}곳을 모두 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
+  if (!me.reportUnlocked) return send(res, 423, { error: `${me.reportAfter}곳을 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
   if (reportOf(user.id)?.status === 'submitted')
     return send(res, 409, { error: '이미 제출한 보고서예요. 고치려면 선생님께 돌려받기를 요청하세요.', me });
 
@@ -402,7 +404,7 @@ async function reviewAction(req, res) {
   const user = requireRole(req, 'student');
   const body = await readJson(req);
   const me = summary(progressOf(user.id));
-  if (!me.reportUnlocked) return send(res, 423, { error: '다섯 장소를 모두 조사해야 보고서를 검토받을 수 있어요.' });
+  if (!me.reportUnlocked) return send(res, 423, { error: `${me.reportAfter}곳을 조사해야 보고서를 검토받을 수 있어요.` });
   if (llmInfo().mode === 'live') {
     const wait = ASK_GAP_MS * 2 - (Date.now() - (lastReview.get(user.id) ?? 0));
     if (wait > 0) return send(res, 429, { error: `잠깐만요. ${Math.ceil(wait / 1000)}초 뒤에 다시 보여 주세요.` });

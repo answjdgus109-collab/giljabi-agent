@@ -254,7 +254,7 @@ function renderProgress() {
   const btn = $('#report-btn');
   btn.disabled = !me.reportUnlocked;
   btn.textContent = !me.reportUnlocked ? '📁 보고서 🔒' : me.report === 'submitted' ? '📁 보고서 ✓' : '📁 보고서 쓰기';
-  btn.title = me.reportUnlocked ? '' : `${me.total}곳을 모두 조사하면 열려요`;
+  btn.title = me.reportUnlocked ? '' : (me.reportAfter < me.total ? `시연용: ${me.reportAfter}곳을 조사하면 열려요` : `${me.total}곳을 모두 조사하면 열려요`);
   renderChips();
   M.map?.setDone(doneIds(), lockedIds());
   if (M.fallback) renderFallback();
@@ -679,7 +679,8 @@ async function complete(s) {
   try {
     const r = await call('/api/spot/complete', { method: 'POST', body: { spot: s.id } });
     applyResult(s.id, r);
-    toast(r.me.reportUnlocked ? '🎉 다섯 곳 조사 완료! 이제 📁 보고서를 쓸 수 있어요.' : `✅ ${s.ko} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
+    toast(r.me.done === r.me.total ? '🎉 다섯 곳 조사 완료! 이제 📁 보고서를 쓸 수 있어요.'
+      : r.me.reportUnlocked ? `✅ ${s.ko} 조사 완료 — 시연용이라 📁 보고서가 바로 열렸어요. (${r.me.done}/${r.me.total})` : `✅ ${s.ko} 조사 완료 (${r.me.done}/${r.me.total})`, 'ok');
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -877,7 +878,7 @@ async function renderReport() {
   status.className = `badge${submitted ? ' ok' : ''}`;
   if (!d.unlocked) {
     fill($('#report-body'), el('div', { class: 'card locked' },
-      el('p', { text: `다섯 장소를 모두 조사하면 보고서가 열려요. (지금 ${d.me.done}/${d.me.total})` }),
+      el('p', { text: d.me.reportAfter < d.me.total ? `시연용: ${d.me.reportAfter}곳을 조사하면 보고서가 열려요. (지금 ${d.me.done}/${d.me.total})` : `다섯 장소를 모두 조사하면 보고서가 열려요. (지금 ${d.me.done}/${d.me.total})` }),
       el('a', { class: 'btn', href: '#map', text: '🗺️ 조사 맵으로' })));
     return;
   }
