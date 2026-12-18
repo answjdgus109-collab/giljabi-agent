@@ -190,8 +190,8 @@ export function createMap({ container, layer, spots, onPin }) {
 
   // 해설자 표식: 작은 막대 위에 세운 둥근 표식(크기·모양 동일, 색만 다름). 표식은 늘 카메라를 향합니다.
   const sides = {
-    kr: { color: C.kr, flag: 'flag-kr.svg', label: '한국 측 공식 입장 해설자' },
-    jp: { color: C.jp, flag: 'flag-jp.svg', label: '일본 측 공식 입장 해설자' },
+    kr: { color: C.kr, flag: 'flag-kr.svg', label: 'AI 가이드 A · 한국 정부 공식 입장' },
+    jp: { color: C.jp, flag: 'flag-jp.svg', label: 'AI 가이드 B · 일본 정부 공식 입장' },
   };
   const avatars = {};
   const poleGeo = new THREE.CylinderGeometry(0.022, 0.022, POLE, 8);

@@ -198,8 +198,8 @@ $('#start').addEventListener('click', async () => {
 // 지도는 학생이 끌어서 둘러봅니다. 카메라가 스스로 움직이는 건 핀을 눌렀을 때와 해설자가 말할 때뿐입니다.
 const M = { data: null, map: null, current: null, ready: null, dirty: false, fallback: false, asks: {}, askSide: 'kr', asking: false, view: 'photo' };
 const SIDE = {
-  kr: { flag: 'flag-kr.svg', title: '한국 정부 입장 해설', who: '한국 측 공식 입장 해설자', original: '📌 한국 측 원문' },
-  jp: { flag: 'flag-jp.svg', title: '일본 정부 입장 해설', who: '일본 측 공식 입장 해설자', original: '📌 일본 정부 원문 한 문장' },
+  kr: { flag: 'flag-kr.svg', title: 'AI 가이드 A · 한국 정부 입장', who: 'AI 가이드 A · 한국 정부 공식 입장', original: '📌 한국 측 원문' },
+  jp: { flag: 'flag-jp.svg', title: 'AI 가이드 B · 일본 정부 입장', who: 'AI 가이드 B · 일본 정부 공식 입장', original: '📌 일본 정부 원문 한 문장' },
 };
 const WIDE = matchMedia('(min-width: 900px)');
 const NARROW = matchMedia('(max-width: 760px)');
@@ -224,7 +224,7 @@ function missingOf(st) {
   return [
     !st.kr && '한국 측 해설 보기',
     !st.jp && '일본 측 해설 보기',
-    !(st.asks > 0) && '💬 해설자에게 질문 1개',
+    !(st.asks > 0) && '💬 AI 가이드에게 질문 1개',
     !st.note?.trim() && '📝 수첩 1줄',
   ].filter(Boolean);
 }
@@ -456,7 +456,7 @@ function steps(s) {
   const heard = [st.kr, st.jp].filter(Boolean).length;
   const items = [
     { n: '①', text: `두 해설 보기 ${heard}/2`, ok: heard === 2 },
-    { n: '②', text: st.asks ? `질문 ${st.asks}번` : '해설자에게 질문 1개', ok: st.asks > 0 },
+    { n: '②', text: st.asks ? `질문 ${st.asks}번` : 'AI 가이드에게 질문 1개', ok: st.asks > 0 },
     { n: '③', text: st.done ? '조사 완료' : '수첩 한 줄 → 조사 완료', ok: Boolean(st.done) },
   ];
   const cur = st.done ? -1 : heard < 2 ? 0 : !(st.asks > 0) ? 1 : 2;
@@ -546,9 +546,18 @@ function rightsBox(s) {
 const SAMPLES = ['강제 동원은 어떻게 설명하나요?', '세계유산 등재와 어떤 관련이 있나요?', '어느 쪽이 맞아요?'];
 
 // 말풍선에는 완결된 한 문장만: 출처 번호·안내 문구를 빼고 첫 문장(12자 미만 맞장구는 건너뜀). 자르거나 두 문장을 합치지 않음 — 전체 답은 패널에서.
+// 자료 카드 목록으로 답한 경우에는 그 가이드 쪽 자료 줄을 먼저 씁니다. 공통 확인 사실만 있으면 "공통 확인 사실:"로 시작해
+// 한국 측 가이드가 일본 외무성의 말을 하는 것처럼 보이지 않게 합니다.
 function bubbleText(answer) {
-  const t = noFlags(answer).replace(/^\(실제 피해자[^)]*\)\s*/, '').replace(/^.*?해설자(로서 자료 카드로만 답할게요|예요)\.\s*/, '')
-    .replace(/\s*\[\d+\]/g, '').replace(/•\s*/g, '').replace(/\s*\n\s*/g, ' ').trim();
+  let t = noFlags(answer).replace(/^\(실제 피해자[^)]*\)\s*/, '');
+  const bullets = t.split('\n').filter((l) => /^\s*•/.test(l));
+  if (bullets.length) {
+    const own = bullets.find((l) => !l.includes('(공통 확인 사실)')) ?? bullets[0];
+    t = own.replace(/^\s*•\s*(\[\d+\]\s*)?/, '').replace(/^[^:：\n]{1,40}\(공통 확인 사실\)\s*[:：]\s*/, '공통 확인 사실: ');
+  } else {
+    t = t.replace(/^.*?(해설자|공식 입장\))(로서 자료 카드로만 답할게요|예요)\.\s*/, '');
+  }
+  t = t.replace(/\s*\[\d+\]/g, '').replace(/\s*\n\s*/g, ' ').trim();
   const sentences = t.split(/(?<=[.?!？！]["'”’」)]*)\s+|(?<=。["'”’」)]*)/).map((x) => x.trim()).filter(Boolean);
   return sentences.find((x) => x.length >= 12) ?? sentences[0] ?? t;
 }
@@ -574,21 +583,21 @@ function qaItem(x) {
 function askBox(s) {
   M.asks[s.id] ??= [];
   const input = el('input', { type: 'text', id: 'ask-input', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send',
-    placeholder: '예: 이 장소에서 강제 동원은 어떻게 설명하나요?', 'aria-label': '해설자에게 질문' });
+    placeholder: '예: 이 장소에서 강제 동원은 어떻게 설명하나요?', 'aria-label': 'AI 가이드에게 질문' });
   const form = el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); ask(s, input.value, form); } },
     input, el('button', { class: 'btn small', type: 'submit', text: '질문' }));
   const segs = ['kr', 'jp'].map((side) => el('button', {
     type: 'button', class: `seg ${side}`, 'data-side': side, 'aria-pressed': String(M.askSide === side),
     onclick: () => { M.askSide = side; segs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === side))); },
-  }, el('img', { class: 'flag', src: SIDE[side].flag, alt: '' }), side === 'kr' ? '한국 측에게' : '일본 측에게'));
+  }, el('img', { class: 'flag', src: SIDE[side].flag, alt: '' }), side === 'kr' ? 'A · 한국 측에게' : 'B · 일본 측에게'));
   return el('section', { class: 'box ask-box' },
-    el('h3', {}, '💬 ② 해설자에게 질문 ', el('small', { text: '필수 · 1개 이상 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
+    el('h3', {}, '💬 ② AI 가이드에게 질문 ', el('small', { text: '필수 · 1개 이상 · 자료 카드에 있는 내용만 출처와 함께 답해요' })),
     el('div', { class: 'seg-group', role: 'group', 'aria-label': '누구에게 물을까요?' }, ...segs),
     el('div', { class: 'samples', 'aria-label': '질문 예시' },
       ...SAMPLES.map((q, i) => el('button', { type: 'button', class: i === 2 ? 'sample key' : 'sample', text: q, onclick: () => ask(s, q, form) }))),
     form,
     el('ol', { class: 'qa-log', id: 'qa-log', 'aria-live': 'polite' }, ...M.asks[s.id].map(qaItem)),
-    el('p', { class: 'hint', text: '해설자는 누가 옳은지 판정하지 않아요. 답이 이상하면 📂 근거 자료에서 직접 확인하세요.' }));
+    el('p', { class: 'hint', text: 'AI 가이드는 누가 옳은지 판정하지 않아요. 답이 이상하면 📂 근거 자료에서 직접 확인하세요.' }));
 }
 
 async function ask(s, text, form) {
@@ -825,7 +834,7 @@ function reportForm(d) {
   return el('form', { class: 'card report-form', id: 'report-form', novalidate: true,
     onsubmit: (e) => { e.preventDefault(); saveReportForm(true); } },
   el('p', { class: 'report-doc-title', text: d.form.title }),
-  el('p', { class: 'notice', text: '✍️ 보고서는 특별보고관이 직접 씁니다. AI 해설자는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
+  el('p', { class: 'notice', text: '✍️ 보고서는 특별보고관이 직접 씁니다. AI 가이드는 대신 써 주지 않아요. 수첩과 근거 자료를 보며 내 말로 쓰세요. (이름·연락처는 쓰지 않아요)' }),
   ...d.form.fields.map((x) => fieldRow(x, vals[x.key] ?? '')),
   el('div', { class: 'report-actions' },
     el('button', { type: 'button', class: 'btn ghost', text: '💾 임시 저장', onclick: () => saveReportForm(false) }),

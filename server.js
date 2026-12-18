@@ -106,7 +106,7 @@ function missingFor(st) {
   const missing = [];
   if (!st?.kr) missing.push('한국 측 해설 보기');
   if (!st?.jp) missing.push('일본 측 해설 보기');
-  if (!(st?.asks > 0)) missing.push('해설자에게 질문 1개 이상');
+  if (!(st?.asks > 0)) missing.push('AI 가이드에게 질문 1개 이상');
   if (!st?.note?.trim()) missing.push('보고관 수첩 1줄 이상');
   return missing;
 }
@@ -166,7 +166,7 @@ async function spotAction(req, res, action) {
       await addFlags(user.id, inFlags);
       logEvent({ who: user.id, role: 'ask', spot: spot.id, side, flags: check.flags, blocked: true,
         question: check.redact ? '[민감 정보라 기록하지 않음]' : maskPII(question) });
-      return send(res, 422, { error: check.message.replace('AI에게', '해설자에게'), flags: check.flags });
+      return send(res, 422, { error: check.message.replace('AI에게', 'AI 가이드에게'), flags: check.flags });
     }
     const result = await askGuide({ spot, side, question, principles: config.principles });
     const out = checkOutput(result.answer, config);
