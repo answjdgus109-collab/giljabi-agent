@@ -307,6 +307,21 @@ a { color: var(--un); }
 .bg-actions { display: flex; justify-content: flex-end; padding: 12px 28px 16px; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 14px 14px; }
 .bg-actions .btn { min-width: 128px; }
 
+/* 🎬 오프닝 영상 — 화면 가득 검은 바탕, 영상은 비율 유지 */
+.opening {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: #000; color: #fff; overflow: hidden;
+}
+.opening[open] { display: grid; place-items: center; }
+.opening::backdrop { background: #000; }
+.opening video { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.opening .opening-play { grid-area: 1 / 1; z-index: 1; background: var(--brass); color: var(--sea); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.opening .opening-skip {
+  position: absolute; right: 24px; bottom: 24px; z-index: 1;
+  background: rgba(0, 0, 0, .45); color: #fff; border: 1px solid rgba(255, 255, 255, .6);
+}
+.opening .opening-skip:hover { background: rgba(0, 0, 0, .7); filter: none; }
+
 /* ③ 조사 맵 — 3D 화면 전체 + 위 반투명 바 + 진행 칩 + 아래 ◀ 힌트 ▶ + 장소 패널(넓으면 오른쪽, 좁으면 아래) */
 .map-wrap {
   --inset-r: 0px; --inset-b: 0px; --hud-b: 110px;

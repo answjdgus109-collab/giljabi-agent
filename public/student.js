@@ -98,8 +98,39 @@ bgDialog.addEventListener('close', () => {
   call('/api/seen', { method: 'POST', body: { key: 'spot1' } }).catch(() => {});
 });
 
+// ── 🎬 오프닝 영상 — '조사 시작'을 누른 그 클릭으로 재생(소리 포함). 막히면 ▶ 버튼, 끝나거나 건너뛰면 조사 맵 ──
+const OP = { dialog: $('#opening'), video: $('#opening-video'), play: $('#opening-play') };
+if (data.opening) OP.video.src = '/media/opening.mp4';
+function playOpening() {
+  const { dialog, video, play } = OP;
+  if (!data.opening || video.error) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => { if (dialog.open) dialog.close(); };
+    dialog.addEventListener('close', () => { video.pause(); video.onended = video.onerror = null; resolve(); }, { once: true });
+    video.onended = finish;
+    video.onerror = finish;
+    play.hidden = true;
+    dialog.showModal();
+    try { video.currentTime = 0; } catch { /* 아직 메타데이터 없음 */ }
+    video.play().catch((err) => {
+      if (err?.name === 'NotSupportedError' || video.error) return finish();
+      play.hidden = false;
+      play.focus();
+    });
+  });
+}
+function resumeOpening() {
+  OP.play.hidden = true;
+  OP.video.play().catch(() => { OP.play.hidden = false; });
+}
+OP.play.addEventListener('click', resumeOpening);
+OP.video.addEventListener('click', () => { if (OP.video.paused) resumeOpening(); });
+$('#opening-skip').addEventListener('click', () => OP.dialog.close());
+
 $('#start').addEventListener('click', async () => {
-  try { await call('/api/start', { method: 'POST' }); location.hash = '#map'; }
+  const started = call('/api/start', { method: 'POST' });
+  started.catch(() => {});
+  try { await playOpening(); await started; location.hash = '#map'; }
   catch (err) { toast(err.message, 'error'); }
 });
 
@@ -638,7 +669,7 @@ $('#rot-left').addEventListener('click', () => M.map?.rotate(-1));
 $('#rot-right').addEventListener('click', () => M.map?.rotate(1));
 $('#report-btn').addEventListener('click', () => { location.hash = '#report'; });
 window.addEventListener('keydown', (e) => {
-  if (bgDialog.open) return;
+  if (bgDialog.open || OP.dialog.open) return;
   if (e.defaultPrevented || $('#map').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === 'ArrowLeft') M.map?.rotate(-1);
   else if (e.key === 'ArrowRight') M.map?.rotate(1);

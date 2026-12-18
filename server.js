@@ -1,6 +1,8 @@
 import http from 'node:http';
 import os from 'node:os';
 import { readFile } from 'node:fs/promises';
+import { createReadStream, statSync } from 'node:fs';
+import { pipeline } from 'node:stream';
 import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -24,6 +26,8 @@ const TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || process.env.TEACHER_PIN
 
 const store = createStore(process.env.DATA_DIR || join(ROOT, 'data'));
 const auth = createAuth({ secret: store.secret(), ids: config.ids, teacherPassword: TEACHER_PASSWORD });
+// 🎬 오프닝 영상: 저장소에 올리지 않는 로컬 파일(.gitignore 의 media/). 없으면 영상 없이 바로 조사 맵으로 갑니다.
+const OPENING_VIDEO = process.env.OPENING_VIDEO || join(ROOT, 'media', 'opening.mp4');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -386,6 +390,38 @@ function publicMission() {
   return { ...rest, route, alertFlags: alertTypes(config), llm: llmInfo() };
 }
 
+// ── 🎬 오프닝 영상 — 파일 전체를 메모리에 올리지 않고 스트리밍, 바이트 범위(Range) 요청 지원 ──
+function openingSize() {
+  try { const st = statSync(OPENING_VIDEO); return st.isFile() ? st.size : 0; } catch { return 0; }
+}
+
+function serveOpening(req, res) {
+  const size = openingSize();
+  if (!size) return send(res, 404, 'not found');
+  const head = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
+  const stream = (opts) => {
+    if (req.method === 'HEAD') return res.end();
+    // 브라우저는 범위 요청을 자주 중간에 끊습니다 — pipeline 이 그때 파일 스트림도 닫습니다.
+    pipeline(createReadStream(OPENING_VIDEO, opts), res, () => {});
+  };
+  const range = req.headers.range;
+  if (!range) {
+    res.writeHead(200, { ...head, 'Content-Length': size });
+    return stream();
+  }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  let start = NaN;
+  let end = size - 1;
+  if (m && m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), size - 1); }
+  else if (m && m[2]) start = Math.max(0, size - Number(m[2]));
+  if (!Number.isFinite(start) || start >= size || start > end) {
+    res.writeHead(416, { 'Content-Range': `bytes */${size}`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  return stream({ start, end });
+}
+
 // ── 정적 파일 ───────────────────────────────────────────
 async function serveStatic(req, res, pathname) {
   const file = normalize(join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
@@ -414,7 +450,7 @@ const server = http.createServer(async (req, res) => {
       case 'POST /api/login/teacher': return await loginTeacher(req, res);
       case 'GET /api/mission': {
         const user = requireRole(req, 'student');
-        return send(res, 200, { ...publicMission(), me: summary(progressOf(user.id)) });
+        return send(res, 200, { ...publicMission(), opening: openingSize() > 0, me: summary(progressOf(user.id)) });
       }
       case 'GET /api/me': {
         const user = requireRole(req, 'student');
@@ -450,6 +486,8 @@ const server = http.createServer(async (req, res) => {
       case 'POST /api/teacher/feature': return await teacherFeature(req, res, 'feature');
       case 'POST /api/teacher/unfeature': return await teacherFeature(req, res, 'unfeature');
       case 'POST /api/teacher/return': return await teacherFeature(req, res, 'return');
+      case 'GET /media/opening.mp4':
+      case 'HEAD /media/opening.mp4': return serveOpening(req, res);
     }
     if (pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (req.method === 'GET') {

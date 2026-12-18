@@ -189,6 +189,13 @@
     </div>
   </dialog>
 
+  <!-- 🎬 오프닝 영상: '조사 시작'을 누르면 화면 가득 재생. 자동재생이 막히면 ▶ 버튼, 언제든 건너뛰기·Esc. 영상 파일이 없으면 이 창 없이 바로 조사 맵 -->
+  <dialog id="opening" class="opening" aria-label="오프닝 영상">
+    <video id="opening-video" playsinline preload="metadata"></video>
+    <button class="btn big opening-play" id="opening-play" type="button" hidden>▶ 영상 재생</button>
+    <button class="btn opening-skip" id="opening-skip" type="button">건너뛰기 ⏭</button>
+  </dialog>
+
   <script type="module" src="student.js"></script>
 </body>
 </html>

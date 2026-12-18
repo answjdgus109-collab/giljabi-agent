@@ -16,13 +16,15 @@ function check(name, cond, detail = '') {
 }
 
 // cwd·DATA_DIR 를 임시 폴더로 → 실제 .env·data 를 건드리지 않음. seed: { 'progress.json': {...} } 처럼 미리 넣을 기록
-async function startServer({ port, password, seed }) {
+async function startServer({ port, password, seed, env: extra }) {
   const dir = mkdtempSync(join(tmpdir(), 'hashima-test-'));
   if (seed) {
     mkdirSync(join(dir, 'data'), { recursive: true });
     for (const [name, value] of Object.entries(seed)) writeFileSync(join(dir, 'data', name), JSON.stringify(value));
   }
-  const env = { ...process.env, PORT: String(port), DATA_DIR: join(dir, 'data'), TEACHER_PASSWORD: password ?? '' };
+  // OPENING_VIDEO 는 기본으로 없는 경로 → 저장소에 로컬 영상(media/)이 있어도 테스트 결과가 같음
+  const env = { ...process.env, PORT: String(port), DATA_DIR: join(dir, 'data'), TEACHER_PASSWORD: password ?? '',
+    OPENING_VIDEO: join(dir, 'no-opening.mp4'), ...(typeof extra === 'function' ? extra(dir) : extra) };
   for (const k of Object.keys(env)) if (/^(LLM_API_KEY|GEMINI_API_KEY|TEACHER_PIN)$/i.test(k)) delete env[k];
   const proc = spawn(process.execPath, [join(REPO, 'server.js')], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
@@ -45,6 +47,7 @@ async function startServer({ port, password, seed }) {
     await new Promise((r) => setTimeout(r, 200));
   }
   return {
+    base,
     get: (p, t) => req('GET', p, undefined, t),
     post: (p, b, t) => req('POST', p, b ?? {}, t),
     output: () => out,
@@ -129,6 +132,8 @@ async function stage1() {
     check('[1] 위조 토큰 → 401', (await s.get('/api/mission', `${T.split('.')[0]}.xxxx`)).status === 401);
     const m = await s.get('/api/mission', T);
     check('[1] 임무 지령서 내용 · 안전 정규식/AI 원칙은 학생에게 안 보냄', m.status === 200 && m.json.mission?.briefing?.rules?.length >= 3 && !('safety' in m.json) && !('principles' in m.json) && m.json.me?.id === '달빛 탐정');
+    const noVideo = await s.get('/media/opening.mp4');
+    check('[1] 오프닝 영상 파일 없음 → opening:false · 영상 404 (조사는 바로 시작)', m.json.opening === false && noVideo.status === 404, `${m.json.opening} ${noVideo.status}`);
     const brief = m.json.mission?.briefing ?? {};
     const cmp = brief.background?.compare;
     const rowText = (lang) => cmp?.rows?.find((r) => r.lang === lang)?.text || '';
@@ -200,12 +205,37 @@ async function stage1() {
     check('[1] 교사 비밀번호 연속 실패 → 429', (await s.post('/api/login/teacher', { password: PASSWORD })).status === 429);
   } finally { await s.stop(); }
 
-  const s2 = await startServer({ port: 3988 });
+  // 오프닝 영상 있음(1000바이트 가짜 파일): 스트리밍 · video/mp4 · 바이트 범위 요청
+  const VIDEO = '0123456789'.repeat(100);
+  const s2 = await startServer({ port: 3988, env: (dir) => { writeFileSync(join(dir, 'op.mp4'), VIDEO); return { OPENING_VIDEO: join(dir, 'op.mp4') }; } });
   try {
     const info = await s2.get('/api/info');
     check('[1] TEACHER_PASSWORD 없음 → 교사 로그인 꺼짐 표시', info.json?.teacherLogin === false);
     check('[1] TEACHER_PASSWORD 없음 → 교사 입장 503', (await s2.post('/api/login/teacher', { password: '' })).status === 503);
     check('[1] TEACHER_PASSWORD 없음 → 시작 로그 경고', /TEACHER_PASSWORD 가 없어/.test(s2.output()));
+
+    const vt = (await s2.post('/api/login/student', { id: '1-7' })).json?.token;
+    check('[1] 오프닝 영상 파일 있음 → opening:true', (await s2.get('/api/mission', vt)).json?.opening === true);
+    const v = (range, method = 'GET') => fetch(`${s2.base}/media/opening.mp4`, { method, headers: range ? { Range: range } : {} });
+    const full = await v();
+    const fullBody = await full.text();
+    check('[1] 오프닝 영상 전체 → 200 · video/mp4 · Accept-Ranges · 길이', full.status === 200 && full.headers.get('content-type') === 'video/mp4'
+      && full.headers.get('accept-ranges') === 'bytes' && full.headers.get('content-length') === '1000' && fullBody === VIDEO,
+      `${full.status} ${full.headers.get('content-type')} ${full.headers.get('content-length')}`);
+    const part = await v('bytes=10-19');
+    const partBody = await part.text();
+    check('[1] 오프닝 영상 범위 bytes=10-19 → 206 · Content-Range · 그 10바이트', part.status === 206
+      && part.headers.get('content-range') === 'bytes 10-19/1000' && part.headers.get('content-length') === '10' && partBody === '0123456789',
+      `${part.status} ${part.headers.get('content-range')} ${partBody}`);
+    const open = await v('bytes=990-');
+    const suffix = await v('bytes=-5');
+    check('[1] 오프닝 영상 범위 bytes=990- · bytes=-5 → 206', open.status === 206 && open.headers.get('content-range') === 'bytes 990-999/1000'
+      && (await open.text()) === '0123456789' && suffix.status === 206 && suffix.headers.get('content-range') === 'bytes 995-999/1000' && (await suffix.text()) === '56789');
+    const bad = await v('bytes=5000-');
+    await bad.text();
+    const head = await v(undefined, 'HEAD');
+    check('[1] 오프닝 영상 범위 밖 → 416 · HEAD → 200 길이만', bad.status === 416 && bad.headers.get('content-range') === 'bytes */1000'
+      && head.status === 200 && head.headers.get('content-length') === '1000', `${bad.status} ${head.status}`);
   } finally { await s2.stop(); }
 }
 
