@@ -173,6 +173,8 @@ async function spotAction(req, res, action) {
     }
     const result = await askGuide({ spot, side, question, principles: config.principles });
     const out = checkOutput(result.answer, config);
+    // '긴 응답'은 모델(실제 AI) 답의 품질 점검용 — 자료 카드에서 정해진 대로 만든 답(데모·인권 기준 조항 안내)에는 붙이지 않음
+    if (result.kind !== 'live') out.flags = out.flags.filter((f) => f !== '긴 응답');
     const answer = out.blocked ? out.replace : result.answer;
     const sources = out.blocked ? [] : result.sources;
     await addFlags(user.id, [...inFlags, ...(out.blocked ? out.flags : [])]);

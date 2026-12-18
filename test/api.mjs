@@ -752,7 +752,32 @@ async function stage4() {
   } finally { await s.stop(); }
 }
 
-const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3, 4: stage4 };
+// ── 시연용 기록 만들기(npm run demo-data) ──
+async function stage5() {
+  const dir = mkdtempSync(join(tmpdir(), 'hashima-demo-test-'));
+  writeFileSync(join(dir, 'progress.json'), '{"옛기록":{}}');
+  const code = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [join(REPO, 'scripts', 'demo-data.mjs')], { env: { ...process.env, DATA_DIR: dir, DEMO_PORT: '3992' }, stdio: 'ignore' });
+    p.once('exit', resolve);
+  });
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const read = (f) => JSON.parse(readFileSync(join(dir, f), 'utf8'));
+  check('[5] 시연용 기록 만들기: 정상 종료 + 기존 기록은 백업 폴더로', code === 0 && readdirSync(dir).some((f) => f.startsWith('백업-')));
+  const progress = read('progress.json');
+  const reports = read('reports.json');
+  check('[5] 시연용 특별보고관 5명 + 고정 재입장 번호', ['바다거북', '등대지기', '파도소리', '갈매기', '등불'].every((n) => progress[n]) && progress.바다거북.code === '1111' && !progress['옛기록']);
+  check('[5] 바다거북·등대지기 제출, 파도소리는 보고서 없이 질문지만', reports.바다거북?.status === 'submitted' && reports.등대지기?.status === 'submitted' && !reports.파도소리
+    && Object.keys(progress.파도소리.thinking ?? {}).length === 10);
+  check('[5] 우수 보고서 1편(익명) 전시', read('featured.json').length === 1 && read('featured.json')[0].anonymous === true);
+  const s = await startServer({ port: 3993, password: PASSWORD, seed: { 'progress.json': progress, 'reports.json': reports, 'featured.json': read('featured.json') } });
+  try {
+    const ok = await s.post('/api/login/student', { nickname: '파도소리', code: '3333' });
+    const report = await s.get('/api/report', ok.json?.token);
+    check('[5] 시연용 번호로 입장 → 보고서 열림(5곳 완료)', ok.status === 200 && report.json?.unlocked === true);
+  } finally { await s.stop(); rmSync(dir, { recursive: true, force: true }); }
+}
+
+const stages = { unit: unitTests, llm: llmTests, 1: stage1, 2: stage2, 3: stage3, 4: stage4, 5: stage5 };
 try {
   for (const fn of Object.values(stages)) await fn();
 } catch (err) {
