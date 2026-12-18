@@ -215,8 +215,16 @@ async function stage2() {
   const legacy = { '2-15': { id: '2-15', kind: 'student', createdAt: '2026-12-18T10:00:00.000Z', lastSeen: '2026-12-18T10:30:00.000Z', flags: [],
     spots: { 3: { kr: true, jp: true, note: '예전 기록', noteAt: '2026-12-18T10:20:00.000Z', done: true, doneAt: '2026-12-18T10:21:00.000Z' } } } };
   // 보고서 5번(やさしい日本語)이 있던 때 제출한 옛 보고서 — 교사 화면·전시실에서 그대로 보여야 함
+  const oldFields = { facts: '예전 사실', divideTag: '해석', divide: '예전 설명', judge: '예전 판단', recommend: '예전 권고', yasashii: '端島には 炭坑が ありました。', reflect: '' };
   const oldReport = { '2-15': { id: '2-15', status: 'submitted', createdAt: '2026-12-18T10:40:00.000Z', updatedAt: '2026-12-18T10:50:00.000Z', submittedAt: '2026-12-18T10:50:00.000Z',
-    fields: { facts: '예전 사실', divideTag: '해석', divide: '예전 설명', judge: '예전 판단', recommend: '예전 권고', yasashii: '端島には 炭坑が ありました。', reflect: '' } } };
+    fields: oldFields } };
+  // 5곳을 마친 예전 학생 둘: 옛 칸이 든 초안(2-16) / 옛 칸이 든 제출본(2-17) — 고쳐 저장해도 옛 값은 남아야 함
+  const allDone = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [n, { kr: true, jp: true, asks: 1, note: '예전 수첩', done: true, doneAt: '2026-12-18T10:30:00.000Z' }]));
+  for (const [id, status] of [['2-16', 'draft'], ['2-17', 'submitted']]) {
+    legacy[id] = { id, kind: 'student', createdAt: '2026-12-18T10:00:00.000Z', lastSeen: '2026-12-18T10:30:00.000Z', flags: [], spots: structuredClone(allDone) };
+    oldReport[id] = { id, status, createdAt: '2026-12-18T10:40:00.000Z', updatedAt: '2026-12-18T10:50:00.000Z',
+      submittedAt: status === 'submitted' ? '2026-12-18T10:50:00.000Z' : null, fields: { ...oldFields } };
+  }
   const s = await startServer({ port: 3989, password: PASSWORD, seed: { 'progress.json': legacy, 'reports.json': oldReport } });
   try {
     for (const [file, type] of [['/map3d.js', 'text/javascript'], ['/vendor/three/three.module.min.js', 'text/javascript'], ['/flag-kr.svg', 'image/svg+xml'], ['/flag-jp.svg', 'image/svg+xml']]) {
@@ -352,6 +360,22 @@ async function stage2() {
     const oshow = await s.get('/api/featured', T);
     check('[2] 옛 보고서 공유 → 전시실에 옛 칸 그대로', ofe.status === 200 && oshow.status === 200 && oshow.json.items[0]?.fields?.yasashii?.startsWith('端島')
       && oshow.json.form?.legacy?.length === 1, JSON.stringify(oshow.json?.items?.[0]));
+
+    // 옛 칸이 든 초안을 고쳐 저장 → 새로 보낸 옛 칸은 무시, 저장소에 있던 옛 값은 그대로
+    const D = (await s.post('/api/login/student', { id: '2-16' })).json.token;
+    const ds = await s.post('/api/report', { fields: { ...FULL_REPORT, facts: '고친 사실', yasashii: '새로 보낸 값' } }, D);
+    check('[2] 옛 초안 고쳐 저장: 옛 칸 값 유지 · 새로 보낸 옛 칸은 무시', ds.status === 200 && ds.json.report.fields.facts === '고친 사실'
+      && ds.json.report.fields.yasashii === oldFields.yasashii && ds.json.report.status === 'draft', JSON.stringify(ds.json?.report?.fields));
+    // 옛 칸이 든 제출본을 교사가 돌려줌 → 학생이 고쳐 저장·다시 제출해도 옛 값 유지
+    const rt = await s.post('/api/teacher/return', { id: '2-17' }, t);
+    const E = (await s.post('/api/login/student', { id: '2-17' })).json.token;
+    const es = await s.post('/api/report', { fields: { ...oldFields, yasashii: undefined, judge: '고친 판단' } }, E);
+    const eb = await s.post('/api/report', { fields: { ...FULL_REPORT }, submit: true }, E);
+    check('[2] 돌려받은 옛 제출본 고쳐 저장·재제출: 옛 칸 값 유지', rt.status === 200 && es.status === 200 && es.json.report.fields.judge === '고친 판단'
+      && es.json.report.fields.yasashii === oldFields.yasashii && eb.status === 200 && eb.json.report.status === 'submitted'
+      && eb.json.report.fields.yasashii === oldFields.yasashii, `${rt.status} ${es.status} ${eb.status} ${JSON.stringify(eb.json?.report?.fields)}`);
+    const od2 = await s.get('/api/teacher/report?id=2-17', t);
+    check('[2] 교사 상세: 재제출한 옛 보고서에 옛 칸 그대로', od2.json?.report?.fields?.yasashii === oldFields.yasashii);
   } finally { await s.stop(); }
 }
 

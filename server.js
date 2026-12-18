@@ -255,7 +255,10 @@ async function saveReport(req, res) {
 
   await store.update('reports.json', {}, (all) => {
     const prev = own(all, user.id);
-    all[user.id] = { id: user.id, fields, status: submit ? 'submitted' : 'draft',
+    // 지금 양식에 없는 옛 칸(예: 5번 yasashii)은 요청으로는 받지 않지만, 저장소에 이미 있던 값은 지우지 않음
+    const current = new Set(config.report.fields.map((f) => f.key));
+    const kept = Object.entries(prev?.fields ?? {}).filter(([k]) => !current.has(k));
+    all[user.id] = { id: user.id, fields: { ...Object.fromEntries(kept), ...fields }, status: submit ? 'submitted' : 'draft',
       createdAt: prev?.createdAt ?? now(), updatedAt: now(), submittedAt: submit ? now() : null };
   });
   await addFlags(user.id, flags);
