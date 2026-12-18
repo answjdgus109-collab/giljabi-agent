@@ -1,0 +1,15 @@
+{
+  "name": "giljabi-agent",
+  "version": "1.0.0",
+  "description": "길잡이 AI 탐구 도우미 — 학생 주도 탐구를 돕는(정답은 주지 않는) 수업용 AI 에이전트",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "license": "MIT"
+}

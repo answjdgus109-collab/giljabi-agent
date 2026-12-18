@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>길잡이 AI 탐구 도우미</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 입장 화면 -->
+  <section id="join" class="join">
+    <div class="join-card">
+      <div class="brand">🧭 <span>길잡이</span> <small>道しるべ</small></div>
+      <h1 id="join-title">AI 탐구 도우미</h1>
+      <p id="join-topic" class="muted"></p>
+      <label>모둠 번호
+        <select id="group"></select>
+      </label>
+      <label>닉네임 <small class="muted">(실명 ✕ · 예: 파란고래)</small>
+        <input id="nickname" maxlength="12" placeholder="닉네임" autocomplete="off" />
+      </label>
+      <button id="join-btn" class="primary">입장하기</button>
+      <ul class="rules">
+        <li>🔒 이름·전화번호·주소 같은 개인정보는 쓰지 않아요.</li>
+        <li>🙋 AI는 정답을 알려 주지 않아요. 생각은 여러분이 해요.</li>
+        <li>🚩 이상한 답을 하면 신고 버튼을 눌러 선생님께 알려요.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 메인 화면 -->
+  <section id="main" class="main hidden">
+    <header class="top">
+      <div class="brand">🧭 <span>길잡이</span></div>
+      <div class="lesson">
+        <strong id="lesson-title"></strong>
+        <span id="lesson-meta" class="muted"></span>
+      </div>
+      <div class="me">
+        <span id="mode-badge" class="badge"></span>
+        <span id="me-label"></span>
+      </div>
+    </header>
+
+    <nav id="flow" class="flow" aria-label="수업 흐름"></nav>
+
+    <div class="layout">
+      <aside id="agents" class="agents" aria-label="AI 기능"></aside>
+
+      <section class="chat">
+        <div id="agent-head" class="agent-head"></div>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <div id="locked" class="locked hidden">🔒 선생님이 이 단계를 열면 사용할 수 있어요.</div>
+
+        <form id="composer" class="composer">
+          <fieldset id="levels" class="levels">
+            <legend>도움 받을 방법을 직접 골라요</legend>
+          </fieldset>
+          <div class="input-row">
+            <button type="button" id="mic" class="icon-btn" title="말로 입력">🎤</button>
+            <textarea id="input" rows="2" placeholder="내 생각을 적어 보세요 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
+            <button id="send" class="primary">보내기</button>
+          </div>
+        </form>
+        <div class="chat-tools">
+          <label class="toggle"><input type="checkbox" id="auto-voice" checked /> 🔊 일본어 응답 자동 읽기</label>
+          <button id="save-log" class="ghost">📄 내 대화 기록 저장 (패들렛 업로드용)</button>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
