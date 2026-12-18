@@ -105,6 +105,13 @@ async function stage1() {
     check('[1] 위조 토큰 → 401', (await s.get('/api/mission', `${T.split('.')[0]}.xxxx`)).status === 401);
     const m = await s.get('/api/mission', T);
     check('[1] 임무 지령서 내용 · 안전 정규식/AI 원칙은 학생에게 안 보냄', m.status === 200 && m.json.mission?.briefing?.rules?.length >= 3 && !('safety' in m.json) && !('principles' in m.json) && m.json.me?.id === '2-15');
+    const cmp = m.json.mission?.briefing?.compare;
+    const rowText = (lang) => cmp?.rows?.find((r) => r.lang === lang)?.text || '';
+    check('[1] 지령서 표현 비교: 영어 원문 "forced to work" · 일본어 働かされた · 한국어 강제로 노역',
+      rowText('en').includes('brought against their will and forced to work under harsh conditions') && rowText('ja').includes('働かされた') && rowText('ko').includes('강제로 노역'),
+      JSON.stringify(cmp?.rows?.map((r) => r.lang)));
+    check('[1] 지령서: 초안(draft) 표시 없음', !('draft' in (m.json.mission || {})) && !JSON.stringify(m.json).includes('확정 전 초안'));
+    check('[1] 지령서: 다섯 장소 이름(지도와 같은 데이터)', m.json.route?.length === 5 && m.json.route.every((p) => p.ja && p.ko), JSON.stringify(m.json.route));
 
     const st = await s.post('/api/start', {}, T);
     check('[1] 현장 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);

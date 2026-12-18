@@ -9,49 +9,57 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="cover-page">
-  <img class="cover-img" src="cover.svg" alt="">
+  <figure class="hero-photo">
+    <img src="img/hashima-3412-1920.jpg" width="1920" height="661"
+         alt="바다 위에서 본 하시마(군함도) 전경. 섬 전체를 둘러싼 방파제 위로 콘크리트 아파트가 빽빽이 서 있어 군함처럼 보인다.">
+  </figure>
 
   <main class="cover-main">
-    <header class="cover-title">
-      <span class="un-badge"><span class="un-mark">UN</span>UN 파견 · 인권조사단</span>
-      <h1>UN 인권조사단 — 하시마(端島) 현장 조사</h1>
-      <p class="sub">軍艦島 · Hashima Island</p>
-    </header>
+    <div class="hero-copy">
+      <header class="cover-title">
+        <p class="eyebrow"><span class="un-mark">UN</span>UN 파견 · 인권조사단</p>
+        <h1><span>UN 인권조사단</span> <span>하시마(端島) 현장 조사</span></h1>
+        <p class="sub" lang="ja">軍艦島 · Hashima Island</p>
+      </header>
 
-    <section class="login-panel glass" aria-label="입장">
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tab-student" aria-selected="true">🎓 학생(조사관)</button>
-        <button type="button" role="tab" id="tab-teacher" aria-selected="false">👩‍🏫 교사</button>
-      </div>
-
-      <form id="student-form" autocomplete="off">
-        <div class="seg" role="radiogroup" aria-label="입장 방식">
-          <label><input type="radio" name="mode" value="class" checked> 반·번호</label>
-          <label><input type="radio" name="mode" value="group"> 모둠</label>
+      <section class="login-panel" aria-label="입장">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-student" aria-selected="true">🎓 학생(조사관)</button>
+          <button type="button" role="tab" id="tab-teacher" aria-selected="false">👩‍🏫 교사</button>
         </div>
-        <div class="field-row" id="by-class">
-          <label>반 <select id="cls" aria-label="반"></select></label>
-          <label>번호 <input id="num" type="number" inputmode="numeric" min="1" max="50" placeholder="15" aria-label="번호"></label>
-        </div>
-        <div class="field-row" id="by-group" hidden>
-          <label>모둠 <select id="grp" aria-label="모둠"></select></label>
-        </div>
-        <p class="hint">※ 이름은 입력하지 않습니다. 같은 번호로 다시 들어오면 조사를 이어 갑니다.</p>
-        <button class="btn" type="submit">조사관으로 입장</button>
-      </form>
 
-      <form id="teacher-form" hidden>
-        <label class="hint" for="pw">교사 비밀번호 (서버 .env 의 TEACHER_PASSWORD)</label>
-        <input id="pw" type="password" autocomplete="current-password" required>
-        <button class="btn" type="submit">교사로 입장</button>
-        <p class="hint" id="teacher-off" hidden>⚠️ 서버에 교사 비밀번호가 설정되지 않아 교사 입장이 꺼져 있어요. <code>.env</code> 에 <code>TEACHER_PASSWORD</code> 를 넣고 서버를 다시 켜 주세요.</p>
-      </form>
+        <form id="student-form" autocomplete="off">
+          <div class="seg" role="radiogroup" aria-label="입장 방식">
+            <label><input type="radio" name="mode" value="class" checked> 반·번호</label>
+            <label><input type="radio" name="mode" value="group"> 모둠</label>
+          </div>
+          <div class="field-row" id="by-class">
+            <label>반 <select id="cls" aria-label="반"></select></label>
+            <label>번호 <input id="num" type="number" inputmode="numeric" min="1" max="50" placeholder="15" aria-label="번호"></label>
+          </div>
+          <div class="field-row" id="by-group" hidden>
+            <label>모둠 <select id="grp" aria-label="모둠"></select></label>
+          </div>
+          <p class="hint">※ 이름은 입력하지 않습니다. 같은 번호로 다시 들어오면 조사를 이어 갑니다.</p>
+          <button class="btn" type="submit">조사관으로 입장 →</button>
+        </form>
 
-      <p class="msg" id="msg" role="alert"></p>
-    </section>
+        <form id="teacher-form" hidden>
+          <label class="hint" for="pw">교사 비밀번호 (서버 .env 의 TEACHER_PASSWORD)</label>
+          <input id="pw" type="password" autocomplete="current-password" required>
+          <button class="btn" type="submit">교사로 입장 →</button>
+          <p class="hint" id="teacher-off" hidden>⚠️ 서버에 교사 비밀번호가 설정되지 않아 교사 입장이 꺼져 있어요. <code>.env</code> 에 <code>TEACHER_PASSWORD</code> 를 넣고 서버를 다시 켜 주세요.</p>
+        </form>
 
-    <p class="cover-foot">수업용 역할극 · 팀 길잡이 · 그림은 직접 그린 실루엣입니다</p>
+        <p class="msg" id="msg" role="alert"></p>
+      </section>
+    </div>
   </main>
+
+  <footer class="cover-foot">
+    <span>수업용 역할극 · 팀 길잡이</span>
+    <span class="photo-credit">Photo: <a href="https://commons.wikimedia.org/wiki/File:Hashima,_Nagasaki,_Japan,_20240814_1424_3412.jpg" target="_blank" rel="noopener">Jakub Hałun / Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (modified: 흑백·색조 보정)</span>
+  </footer>
 
   <script type="module" src="login.js"></script>
 </body>

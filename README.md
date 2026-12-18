@@ -183,6 +183,11 @@ giljabi-agent/
 - 탐구 노트는 서버 메모리에 보관(저장 기록은 로그에도 남음) → 서버를 다시 켜면 노트 화면은 비워짐. 수업 중에는 서버를 끄지 않고, 끝나면 CSV로 보관
 - 음성 입력(🎤)·읽어 주기(🔊)는 브라우저 지원에 따라 다름 (Chrome · Edge 권장)
 
+## 사진 · 라이브러리 출처
+
+- 표지 사진: Jakub Hałun, ["Hashima, Nagasaki, Japan, 20240814 1424 3412.jpg"](https://commons.wikimedia.org/wiki/File:Hashima,_Nagasaki,_Japan,_20240814_1424_3412.jpg), Wikimedia Commons, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — **modified**: 1920px로 축소하고 화면에서 흑백·색조(듀오톤) 보정. 파일: `public/img/hashima-3412-1920.jpg`
+- 임무 지령서 배경 `public/cover.svg`, favicon은 팀이 직접 그린 그림입니다.
+
 ---
 
 GitHub Copilot과 함께 만들었습니다. 사용한 프롬프트 원문: [docs/copilot-입력대화목록.md](docs/copilot-입력대화목록.md)

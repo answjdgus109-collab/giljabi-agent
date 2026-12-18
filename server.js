@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 import config from './config/mission.js';
+import { spots, publicSpots, spotById, SOURCE_TYPES, STANCES, TESTIMONY_CARE, PANO_URL, ARTS_STORY_URL } from './config/spots.js';
 import { createStore } from './lib/store.js';
 import { createAuth } from './lib/auth.js';
 import { checkInput, maskPII, alertTypes } from './lib/safety.js';
@@ -27,6 +28,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
 };
 
 function send(res, status, body, headers = {}) {
@@ -61,8 +63,86 @@ const progressOf = (id) => allProgress()[id];
 const updateProgress = (id, fn) => store.update('progress.json', {}, (all) => { fn(all[id]); });
 
 function summary(p) {
+  const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
-    flags: p.flags ?? [] };
+    done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [] };
+}
+
+// ── 장소 조사 ───────────────────────────────────────────
+// 장소별 기록: { kr, jp (해설 열람), mission: {choice, correct, tries}, note, noteAt, done, doneAt }
+const NOTE_MAX = 1000;
+const spotState = (p, id) => (p.spots[id] ??= { kr: false, jp: false, mission: null, note: '', done: false });
+
+function missingFor(st) {
+  const missing = [];
+  if (!st?.kr) missing.push('한국 측 해설 듣기');
+  if (!st?.jp) missing.push('일본 측 해설 듣기');
+  if (!st?.mission?.correct) missing.push('일본어 현장 미션');
+  if (!st?.note?.trim()) missing.push('조사관 수첩 1줄 이상');
+  return missing;
+}
+
+function spotFrom(body) {
+  const spot = spotById(body.spot);
+  if (!spot) throw fail(400, '없는 조사 장소입니다.');
+  return spot;
+}
+
+async function spotAction(req, res, action) {
+  const user = requireRole(req, 'student');
+  const body = await readJson(req);
+  const spot = spotFrom(body);
+  let reply = {};
+
+  if (action === 'view') {
+    const side = body.side;
+    if (side !== 'kr' && side !== 'jp') throw fail(400, 'side 는 kr 또는 jp 입니다.');
+    await updateProgress(user.id, (p) => { spotState(p, spot.id)[side] = true; p.lastSeen = now(); });
+    logEvent({ who: user.id, role: 'view', spot: spot.id, side });
+  }
+
+  if (action === 'mission') {
+    const choice = Number(body.choice);
+    if (!Number.isInteger(choice) || choice < 0 || choice >= spot.mission.choices.length) throw fail(400, '보기 번호가 올바르지 않습니다.');
+    const correct = choice === spot.mission.answer;
+    await updateProgress(user.id, (p) => {
+      const st = spotState(p, spot.id);
+      const tries = (st.mission?.tries ?? 0) + 1;
+      st.mission = { choice, correct: correct || Boolean(st.mission?.correct), tries };
+      p.lastSeen = now();
+    });
+    logEvent({ who: user.id, role: 'mission', spot: spot.id, choice, correct });
+    reply = { correct, hint: correct ? null : spot.mission.hint };
+  }
+
+  if (action === 'note') {
+    const text = cleanText(body.text, NOTE_MAX);
+    const check = text ? checkInput(text, config) : { blocked: false, flags: [] };
+    const flags = check.flags.filter((f) => f !== '정답 요청');
+    if (flags.length) await updateProgress(user.id, (p) => { p.flags.push(...flags); });
+    logEvent({ who: user.id, role: 'note', spot: spot.id, flags, blocked: check.blocked,
+      text: check.redact ? '[민감 정보라 기록하지 않음]' : maskPII(text) });
+    if (check.blocked)
+      return send(res, 422, { error: check.message.replace('AI에게 보내지 않았어요', '수첩에 저장하지 않았어요'), flags });
+    await updateProgress(user.id, (p) => {
+      const st = spotState(p, spot.id);
+      st.note = text; st.noteAt = now(); p.lastSeen = now();
+    });
+    reply = { saved: true, flags };
+  }
+
+  if (action === 'complete') {
+    const missing = missingFor(progressOf(user.id).spots?.[spot.id]);
+    if (missing.length) return send(res, 409, { error: `아직 조사가 끝나지 않았어요: ${missing.join(', ')}`, missing });
+    await updateProgress(user.id, (p) => {
+      const st = spotState(p, spot.id);
+      st.done = true; st.doneAt ??= now(); p.lastSeen = now();
+    });
+    logEvent({ who: user.id, role: 'complete', spot: spot.id });
+  }
+
+  const p = progressOf(user.id);
+  send(res, 200, { ...reply, spot: p.spots[spot.id], me: summary(p) });
 }
 
 function logEvent(entry) {
@@ -105,7 +185,9 @@ async function loginTeacher(req, res) {
 // 학생 화면용 임무 정보(안전 규칙 정규식·AI 원칙은 보내지 않음)
 function publicMission() {
   const { safety, principles, ...rest } = config;
-  return { ...rest, alertFlags: alertTypes(config), llm: llmInfo() };
+  // 지령서의 장소 칩은 3D 지도와 같은 데이터(config/spots.js)에서 가져옵니다.
+  const route = spots.map(({ id, ja, yomi, ko }) => ({ id, ja, yomi, ko }));
+  return { ...rest, route, alertFlags: alertTypes(config), llm: llmInfo() };
 }
 
 // ── 정적 파일 ───────────────────────────────────────────
@@ -148,10 +230,26 @@ const server = http.createServer(async (req, res) => {
         await updateProgress(user.id, (p) => { p.startedAt ??= now(); p.lastSeen = now(); });
         return send(res, 200, summary(progressOf(user.id)));
       }
+      case 'GET /api/spots': {
+        const user = requireRole(req, 'student');
+        const p = progressOf(user.id);
+        return send(res, 200, { spots: publicSpots(), types: SOURCE_TYPES, stances: STANCES, care: TESTIMONY_CARE,
+          links: { pano: PANO_URL, story: ARTS_STORY_URL }, progress: p.spots ?? {}, me: summary(p) });
+      }
+      case 'POST /api/spot/view': return await spotAction(req, res, 'view');
+      case 'POST /api/spot/mission': return await spotAction(req, res, 'mission');
+      case 'POST /api/spot/note': return await spotAction(req, res, 'note');
+      case 'POST /api/spot/complete': return await spotAction(req, res, 'complete');
+      case 'POST /api/report': {
+        const user = requireRole(req, 'student');
+        const me = summary(progressOf(user.id));
+        if (!me.reportUnlocked) return send(res, 423, { error: `${me.total}곳을 모두 조사해야 보고서를 쓸 수 있어요. (지금 ${me.done}/${me.total})`, me });
+        return send(res, 501, { error: '조사 보고서 작성은 다음 단계에서 연결됩니다.', me });
+      }
       case 'GET /api/teacher/students': {
         requireRole(req, 'teacher');
         const list = Object.values(allProgress()).map(summary).sort((a, b) => a.id.localeCompare(b.id, 'ko', { numeric: true }));
-        return send(res, 200, { students: list, alertFlags: alertTypes(config), llm: llmInfo(), lan: lanUrls() });
+        return send(res, 200, { students: list, total: spots.length, alertFlags: alertTypes(config), llm: llmInfo(), lan: lanUrls() });
       }
     }
     if (pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });

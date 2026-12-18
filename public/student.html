@@ -7,17 +7,16 @@
   <meta name="theme-color" content="#14243a">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
   <header class="topbar">
-    <span class="brand"><img src="favicon.svg" alt="">UN 인권조사단 · 하시마</span>
+    <span class="brand"><img src="favicon.svg" alt=""><span class="brand-text">UN 인권조사단 · 하시마</span></span>
     <span class="spacer"></span>
     <span class="who" id="who"></span>
     <button class="btn ghost small" id="logout" type="button">나가기</button>
   </header>
 
-  <!-- ② 임무 지령서 -->
+  <!-- ② 임무 지령서: 첫 화면엔 핵심만, 나머지는 접기 -->
   <section id="brief" class="brief-wrap" hidden>
     <img class="cover-img" src="cover.svg" alt="">
     <article class="dossier" aria-labelledby="brief-title">
@@ -25,23 +24,54 @@
         <span class="un-badge"><span class="un-mark">UN</span>UN 파견 · 인권조사단</span>
         <span class="no" id="brief-no"></span>
       </div>
-      <h2 id="brief-title">📄 임무 지령서</h2>
-      <p class="lead" id="brief-lead"></p>
 
-      <h3>▸ 파견 이유</h3>
-      <div id="brief-why"></div>
-      <h3>▸ 조사 목적</h3>
-      <p id="brief-purpose"></p>
-      <h3>▸ 조사관 수칙</h3>
-      <ul class="rules" id="brief-rules"></ul>
-      <h3>▸ SDG 연결</h3>
-      <p id="brief-sdg"></p>
-      <h3>▸ 조사 전에</h3>
-      <p class="note-box" id="brief-care"></p>
-      <p class="note-box privacy" id="brief-privacy"></p>
+      <div class="brief-grid">
+        <div class="brief-main">
+          <h2 id="brief-title">📄 임무 지령서 <small lang="ja">任務指令書</small></h2>
+          <div class="lead" id="brief-lead"></div>
+          <div class="actions">
+            <button class="btn big" id="start" type="button">🚢 현장 조사 시작 <small lang="ja">現地調査を始める</small></button>
+          </div>
+          <div class="route">
+            <p class="route-title">조사할 다섯 장소 <small>(섬 동쪽 부두에서 출발)</small></p>
+            <ol class="route-chips" id="brief-route"></ol>
+          </div>
+        </div>
 
-      <div class="actions">
-        <button class="btn big" id="start" type="button">🚢 현장 조사 시작</button>
+        <section class="compare" aria-labelledby="cmp-title">
+          <h3 id="cmp-title"></h3>
+          <p class="cmp-ctx" id="cmp-ctx"></p>
+          <ol class="cmp-rows" id="cmp-rows"></ol>
+          <p class="cmp-q" id="cmp-q"></p>
+        </section>
+      </div>
+
+      <div class="folds">
+        <details>
+          <summary>⚖️ 두 정부는 이 표현을 어떻게 설명했나요?</summary>
+          <div class="interpret" id="cmp-interpret"></div>
+        </details>
+        <details>
+          <summary>📌 파견 이유</summary>
+          <div id="brief-why"></div>
+        </details>
+        <details>
+          <summary>🎯 조사 목적</summary>
+          <p id="brief-purpose"></p>
+        </details>
+        <details>
+          <summary>📏 조사관 수칙</summary>
+          <ul class="rules" id="brief-rules"></ul>
+        </details>
+        <details>
+          <summary>🌏 SDG 연결</summary>
+          <p id="brief-sdg"></p>
+        </details>
+        <details>
+          <summary>💬 조사 전에 — 증언 자료 · 개인정보 안내</summary>
+          <p class="note-box" id="brief-care"></p>
+          <p class="note-box privacy" id="brief-privacy"></p>
+        </details>
       </div>
       <p class="roleplay" id="brief-roleplay"></p>
     </article>
