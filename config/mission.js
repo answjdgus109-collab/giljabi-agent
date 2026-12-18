@@ -82,7 +82,7 @@ export default {
           },
           {
             title: '일본 정부가 약속한 후속조치',
-            text: '같은 발언에서 일본 정부는 희생자를 기억하는 정보센터 설치 등 후속조치를 약속했습니다. 약속이 지켜지고 있는지 다섯 장소에서 확인하는 것이 특별보고관의 임무입니다.',
+            text: '2015년 세계유산위원회 일본 대표 발언에서 일본 정부는 희생자를 기억하는 정보센터 설치 등 후속조치를 약속했습니다. 약속이 지켜지고 있는지 다섯 장소에서 확인하는 것이 특별보고관의 임무입니다.',
             sources: [
               { org: '일본 외무성', title: '제39회 세계유산위원회 일본 대표 발언(잠정 번역)과 주석', url: 'https://www.mofa.go.jp/mofaj/pr_pd/mcc/page3_001285.html' },
             ],
@@ -99,6 +99,9 @@ export default {
               text: '…there were a large number of Koreans and others who were brought against their will and forced to work under harsh conditions in the 1940s at some of the sites…',
               short: '…brought against their will and forced to work under harsh conditions…',
               mark: 'forced to work',
+              // 뜻: 다투는 표현(forced to work)은 옮기지 않고 그대로 둠 — 두 정부의 번역은 아래 두 줄
+              meaning: '…1940년대 일부 시설에는, 본인의 의사에 반해 끌려와 가혹한 조건에서 forced to work 한 많은 한국인과 그 밖의 사람들이 있었다…', meaningNote: '\'forced to work\'는 두 정부가 서로 다르게 옮긴 표현이라 그대로 두었어요. 아래 두 번역에서 표시한 부분을 비교해 보세요.',
+              words: [['brought against their will', '', '본인의 의사에 반해 끌려온'], ['forced to work', '', 'force(억지로 ~하게 하다) + work(일하다). 두 정부의 번역이 갈리는 표현'], ['harsh conditions', '', '가혹한 조건'], ['at some of the sites', '', '일부 시설에서']],
               source: { org: '일본 내각관방', url: 'https://www.cas.go.jp/jp/sangyousekaiisan/pdf/h270705_siryou4.pdf' },
             },
             {
@@ -106,6 +109,7 @@ export default {
               text: '1940年代にいくつかのサイトにおいて，その意思に反して連れて来られ，厳しい環境の下で働かされた多くの朝鮮半島出身者等がいた',
               short: '…その意思に反して連れて来られ，厳しい環境の下で働かされた…',
               mark: '働かされた',
+              meaning: '1940년대에 몇몇 시설에서 그 의사에 반하여 끌려와, 혹독한 환경 아래에서 働かされた(시켜서 일하게 된) 많은 한반도(朝鮮半島) 출신자 등이 있었다',
               words: [
                 ['意思', 'いし', '의사, 뜻'], ['反して', 'はんして', '반하여'], ['連れて来られ', 'つれてこられ', '끌려와'],
                 ['厳しい', 'きびしい', '혹독한'], ['働かされた', 'はたらかされた', '일하게 되었다 (사역수동형: 시켜서 일함)'],

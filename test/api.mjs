@@ -131,6 +131,11 @@ async function stage1() {
     check('[1] 배경 팝업 표현 비교: 영어 원문 "forced to work" · 일본어 働かされた · 한국어 강제로 노역',
       rowText('en').includes('brought against their will and forced to work under harsh conditions') && rowText('ja').includes('働かされた') && rowText('ko').includes('강제로 노역'),
       JSON.stringify(cmp?.rows?.map((r) => r.lang)));
+    const rowOf = (lang) => cmp?.rows?.find((r) => r.lang === lang) ?? {};
+    check('[1] 표현 비교: 영어·일본어 줄에 우리말 뜻(다투는 표현은 옮기지 않고 그대로) · 영어 낱말 도움',
+      rowOf('en').meaning?.includes('forced to work') && /[가-힣]/.test(rowOf('en').meaning) && rowOf('en').words?.length >= 3
+        && rowOf('ja').meaning?.includes('働かされた') && /[가-힣]/.test(rowOf('ja').meaning) && !rowOf('ko').meaning,
+      JSON.stringify([rowOf('en').meaning, rowOf('ja').meaning]));
     check('[1] 조사 전에: 표현 비교·증언/개인정보 안내 카드 없음(비교는 배경 팝업으로)',
       !('compare' in brief) && !('care' in brief) && !('privacy' in brief) && !('lead' in brief), Object.keys(brief).join(','));
     check('[1] 왜 파견되었나요?: 한 줄 요약 · 짧은 문단 · 내가 할 일 번호 목록',
@@ -151,12 +156,12 @@ async function stage1() {
 
     const st = await s.post('/api/start', {}, T);
     check('[1] 현지 방문 조사 시작 → startedAt 저장', st.status === 200 && st.json.startedAt);
-    check('[1] 배경 팝업 본 표시: 토큰 없음 → 401', (await s.post('/api/seen', { key: 'background' })).status === 401);
-    for (const key of ['x', '__proto__', 'toString', '']) {
+    check('[1] 배경 팝업 본 표시: 토큰 없음 → 401', (await s.post('/api/seen', { key: 'spot1' })).status === 401);
+    for (const key of ['x', '__proto__', 'toString', '', 'background']) {
       check(`[1] 배경 팝업 본 표시: 없는 안내 "${key}" → 400`, (await s.post('/api/seen', { key }, T)).status === 400);
     }
-    const seen = await s.post('/api/seen', { key: 'background' }, T);
-    check('[1] 배경 팝업 닫음 → backgroundSeen 저장', seen.status === 200 && seen.json?.backgroundSeen === true && ({}).background === undefined, JSON.stringify(seen.json));
+    const seen = await s.post('/api/seen', { key: 'spot1' }, T);
+    check('[1] ① 돌핀 부두에서 배경 팝업 닫음 → backgroundSeen 저장', seen.status === 200 && seen.json?.backgroundSeen === true && ({}).spot1 === undefined, JSON.stringify(seen.json));
     const again = await s.post('/api/login/student', { nickname: '달빛 탐정' });
     check('[1] 같은 별명으로 다시 입장 → 이어 하기(resumed)', again.status === 200 && again.json.resumed === true && again.json.id === '달빛 탐정');
     const me = await s.get('/api/me', again.json.token);
@@ -229,6 +234,36 @@ async function stage2() {
     check('[2] 해설 출처 표기는 한국어(기관·자료명에 일본 가나 없음)', list.every((x) => ['kr', 'jp'].every((side) => (x[side].leadSources ?? [])
       .every((c) => !/[\u3040-\u30ff]/.test(c.org + c.title)))));
     check('[2] 출처 없는 "약 1,300명 사망" 수치 없음', !/1,?300/.test(JSON.stringify(sp.json)));
+    // f2b: '이 지점의 쟁점' 상자(context + 출처)와 한 문장 말풍선(bubble)
+    const mission = (await import(pathToFileURL(join(REPO, 'config', 'mission.js')).href)).default;
+    const bgUrls = JSON.stringify(mission.mission.briefing.background).match(/https?:\/\/[^"]+/g) ?? [];
+    const badCtx = list.flatMap((x) => {
+      const urls = new Set([x.fact?.source?.url, ...['kr', 'jp'].flatMap((side) => [x[side].original?.source?.url,
+        ...(x[side].sources ?? []).map((c) => c.url), ...(x[side].leadSources ?? []).map((c) => c.url)]), ...bgUrls].filter(Boolean));
+      const cs = x.contextSources ?? [];
+      if (!x.context || !cs.length) return [`${x.id}: 쟁점·출처 없음`];
+      const bad = cs.filter((c) => !urls.has(c.url) || !c.org || !c.title || /[\u3040-\u30ff]/.test(c.org + c.title)).map((c) => `${x.id}: ${c.url}`);
+      const sentences = x.context.split(/(?<=[.?!])\s+/).filter(Boolean).length;
+      return sentences > 2 ? [...bad, `${x.id}: ${sentences}문장`] : bad;
+    });
+    check('[2] 장소마다 \'이 지점의 쟁점\'(1~2문장) + 출처(그 장소 카드·배경 팝업 출처 url)', list.length === 5 && !badCtx.length, badCtx.join(', '));
+    check('[2] ① 쟁점은 사용자 문장 그대로', list[0]?.context === '2015년 세계유산 등재 때 일본 대표는 \'본인 의사에 반해 동원되어 일하게 되었다\'고 발언했어요. 두 정부는 이 발언을 다르게 해석해요.');
+    const bub = list.flatMap((x) => ['kr', 'jp'].map((side) => ({ id: x.id, side, t: x[side].bubble ?? '' })));
+    check('[2] 말풍선은 한 문장(40~80자, 마침표로 끝)', bub.every((b) => b.t.length >= 40 && b.t.length <= 80 && /다\.$/.test(b.t) && b.t.split(/(?<=\.)\s+/).length === 1),
+      bub.map((b) => `${b.id}${b.side}:${b.t.length}`).join(' '));
+    check('[2] 말풍선 길이 양쪽 균형(차이 20자 이하)', list.every((x) => Math.abs((x.kr.bubble ?? '').length - (x.jp.bubble ?? '').length) <= 20));
+    check('[2] 말풍선 주어가 각 정부·기관', list.every((x) => /^한국 (정부|대법원)/.test(x.kr.bubble) && /^일본 정부/.test(x.jp.bubble)));
+    // 지시어 회귀: 앞에서 소개하지 않은 대상을 가리키는 말(인용·원문·번역 제외, ①의 쟁점 두 번째 문장은 첫 문장이 소개)
+    const DEICTIC = [/(?<![가-힣])이 발언/, /(?<![가-힣])이 결정/, /그때/, /해당 조치/, /위 내용/, /(?<![가-힣])이 탄광/, /(?<![가-힣])이 유산/, /그 정책/, /같은 발언/, /그동안의/,
+      /약속한 (?!정보센터 설치 등)/, /(?<!(?:정보센터 설치 등|등재 결정에 따른 일본의) '?)후속조치/, /(?<!일본 )대표 발언/];
+    const unquote = (t = '') => t.replace(/["“][^"”]*["”]/g, '');
+    const deictic = list.flatMap((x) => {
+      const fields = { issue: x.issue, question: x.question, fact: x.fact?.text, context: x.context?.split(/(?<=\.)\s+/)[0],
+        krLead: x.kr.lead, jpLead: x.jp.lead, krBubble: x.kr.bubble, jpBubble: x.jp.bubble,
+        ...Object.fromEntries(['kr', 'jp'].flatMap((side) => (x[side].sources ?? []).map((c, i) => [`${side}Card${i}`, c.summary]))) };
+      return Object.entries(fields).flatMap(([k, v]) => DEICTIC.filter((re) => re.test(unquote(v))).map((re) => `${x.id}.${k} ${re.source}`));
+    });
+    check('[2] 맥락 없는 지시어(이 발언·그때·약속한 후속조치 등) 없음', !deictic.length, deictic.join(', '));
     check('[2] 360° 실제 현장 링크(키 없음)', /^https:\/\/www\.google\.com\/maps\/@\?api=1&map_action=pano/.test(sp.json?.links?.pano ?? '') && !/key=/.test(sp.json.links.pano));
 
     const id = spots[0].id;

@@ -33,9 +33,12 @@ function renderCompare(c) {
     el('p', { class: `cmp-text${r.short ? ' has-short' : ''}`, lang: r.lang },
       el('span', { class: 'full' }, ...marked(r.text, r.mark)),
       r.short && el('span', { class: 'short' }, ...marked(r.short, r.mark))),
+    r.meaning && el('p', { class: 'cmp-meaning' },
+      el('b', { text: r.lang === 'ja' ? '우리말 직역 ' : '우리말 뜻 ' }), ...marked(r.meaning, r.mark)),
+    r.meaningNote && el('p', { class: 'cmp-note', text: `※ ${r.meaningNote}` }),
     r.words && el('details', { class: 'words' },
       el('summary', { text: '📖 낱말 도움' }),
-      el('ul', {}, ...r.words.map(([w, yomi, ko]) => el('li', {}, el('b', { lang: 'ja', text: w }), ` (${yomi}) ${ko}`)))))));
+      el('ul', {}, ...r.words.map(([w, yomi, ko]) => el('li', {}, el('b', { lang: r.lang, text: w }), yomi ? ` (${yomi}) ${ko}` : ` — ${ko}`)))))));
   $('#cmp-q').textContent = `💭 ${c.question}`;
   $('#cmp-interpret').replaceChildren(
     el('p', { class: 'hint', text: '두 정부의 설명을 각자의 주장 그대로 옮겼습니다. 어느 쪽이 맞는지는 특별보고관이 자료로 판단합니다.' }),
@@ -92,7 +95,7 @@ bgDialog.addEventListener('click', (e) => { if (e.target === bgDialog) bgDialog.
 bgDialog.addEventListener('close', () => {
   if (BG.seen) return;
   BG.seen = true;
-  call('/api/seen', { method: 'POST', body: { key: 'background' } }).catch(() => {});
+  call('/api/seen', { method: 'POST', body: { key: 'spot1' } }).catch(() => {});
 });
 
 $('#start').addEventListener('click', async () => {
@@ -198,6 +201,8 @@ function openSpot(id) {
   M.map?.flyTo(id);
   photoQuiet(); renderSpotTitle(s);
   setPlace(); renderChips(); renderSheet(s); syncSpotView();
+  // ① 돌핀 부두를 처음 열면 2015년 등재·일본 대표 발언 배경 팝업을 띄웁니다(본 적 있는 별명은 다시 띄우지 않음).
+  if (id === M.data.spots[0].id && !BG.seen && !BG.auto) { BG.auto = true; openBackground(); }
 }
 
 function closeSpot() {
@@ -352,11 +357,15 @@ function steps(s) {
 // 해설 바로 아래 '📎 출처: 기관 · 자료명 (날짜) ↗' 한 줄(새 탭). 말풍선에는 기관 이름만 짧게 붙입니다.
 const citeLabel = (c) => `${c.org} · ${c.title}${c.date ? ` (${c.date})` : ''} ↗`;
 const orgsOf = (list = []) => [...new Set(list.map((c) => noFlags(c.org)))].join(' · ');
-function leadSrc(d) {
-  const list = d.leadSources ?? [];
-  return list.length ? el('p', { class: 'lead-src' }, el('span', { text: '📎 출처: ' }),
-    list.flatMap((c, i) => [i ? ' / ' : null, link(c.url, citeLabel(c))])) : null;
-}
+const srcLine = (list = []) => (list.length ? el('p', { class: 'lead-src' }, el('span', { text: '📎 출처: ' }),
+  list.flatMap((c, i) => [i ? ' / ' : null, link(c.url, citeLabel(c))])) : null);
+const leadSrc = (d) => srcLine(d.leadSources);
+
+// 패널 맨 위 '이 지점의 쟁점': 누가·언제·무엇을 말했고 무엇이 쟁점인지(판정 없이). 2015년 일을 말하는 장소는 배경 팝업으로 바로 갑니다.
+const contextBox = (s) => (s.context ? el('section', { class: 'box context', 'aria-label': '이 지점의 쟁점' },
+  el('h3', { text: '📍 이 지점의 쟁점' }), el('p', { text: s.context }), srcLine(s.contextSources),
+  /2015년/.test(s.context) && el('button', { type: 'button', class: 'btn ghost small ctx-bg', onclick: openBackground,
+    text: '📌 2015년 등재 결정·일본 대표 발언 자세히 보기' })) : null);
 
 // 해설 카드: 제목 옆 [해설 보기] → 본 뒤에는 작은 테두리 [↻ 다시 보기]. 해설은 3줄만 보이고 '더 보기 ›'로 펼침(출처 줄은 펼쳤을 때만)
 const viewBtn = (btn, side, heard) => {
@@ -392,8 +401,8 @@ async function listen(s, side, btn, lead) {
   lead.hidden = false;
   viewBtn(btn, side, true);
   btn.closest('.side')?.classList.add('heard');
-  M.map?.say(side, s[side].lead, orgsOf(s[side].leadSources));
-  photoSay(side, s[side].lead, orgsOf(s[side].leadSources));
+  M.map?.say(side, s[side].bubble ?? s[side].lead, orgsOf(s[side].leadSources));
+  photoSay(side, s[side].bubble ?? s[side].lead, orgsOf(s[side].leadSources));
   if (stateOf(s.id)[side]) return;
   try { applyResult(s.id, await call('/api/spot/view', { method: 'POST', body: { spot: s.id, side } })); }
   catch (err) { toast(err.message, 'error'); }
@@ -402,11 +411,12 @@ async function listen(s, side, btn, lead) {
 // ② AI 해설자에게 질문: 그 장소·그 측 자료 카드만 근거로 답하고 출처를 붙입니다(서버 lib/guide.js).
 const SAMPLES = ['강제 동원은 어떻게 설명하나요?', '세계유산 등재와 어떤 관련이 있나요?', '어느 쪽이 맞아요?'];
 
-// 말풍선에는 짧게: 출처 번호·안내 문구를 빼고 앞부분만
+// 말풍선에는 완결된 한 문장만: 출처 번호·안내 문구를 빼고 첫 문장(12자 미만 맞장구는 건너뜀). 자르거나 두 문장을 합치지 않음 — 전체 답은 패널에서.
 function bubbleText(answer) {
   const t = noFlags(answer).replace(/^\(실제 피해자[^)]*\)\s*/, '').replace(/^.*?해설자(로서 자료 카드로만 답할게요|예요)\.\s*/, '')
-    .replace(/\[\d+\]/g, '').replace(/•\s*/g, '').replace(/\s*\n\s*/g, ' ').trim();
-  return t.length > 110 ? `${t.slice(0, 109)}…` : t;
+    .replace(/\s*\[\d+\]/g, '').replace(/•\s*/g, '').replace(/\s*\n\s*/g, ' ').trim();
+  const sentences = t.split(/(?<=[.?!？！]["'”’」)]*)\s+|(?<=。["'”’」)]*)/).map((x) => x.trim()).filter(Boolean);
+  return sentences.find((x) => x.length >= 12) ?? sentences[0] ?? t;
 }
 
 function sourceChip(c) {
@@ -586,6 +596,7 @@ function renderSheet(s) {
     el('p', { class: 'ko' }, s.about, ' ', panoLink()));
   const body = fill($('#sheet-body'),
     steps(s),
+    contextBox(s),
     el('p', { class: 'step-label' }, el('b', { text: '① 두 해설 보기' }),
       el('small', { text: ' — 각 정부의 공식 입장을 같은 분량으로 소개해요(국민 전체의 대표가 아님). 판단은 특별보고관이 해요.' })),
     el('div', { class: 'sides' }, sideBox(s, 'kr'), sideBox(s, 'jp')),
@@ -756,8 +767,6 @@ function route() {
   document.body.dataset.view = view;
   window.scrollTo(0, 0);
   if (view === 'map') initMap().catch((err) => toast(err.message, 'error'));
-  // 섬 전체 화면에 처음 들어오면 배경 팝업을 한 번 띄웁니다(본 적 있는 별명은 다시 띄우지 않음).
-  if (view === 'map' && !BG.seen && !BG.auto) { BG.auto = true; openBackground(); }
   if (view === 'report') pollFeatured().finally(renderReport);
   if (view === 'gallery') pollFeatured(true);
 }

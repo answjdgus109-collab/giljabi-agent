@@ -73,12 +73,12 @@ function summary(p) {
   const done = spots.filter((s) => p.spots?.[s.id]?.done).length;
   return { id: p.id, kind: p.kind, startedAt: p.startedAt ?? null, lastSeen: p.lastSeen,
     done, total: spots.length, reportUnlocked: done === spots.length, flags: p.flags ?? [],
-    backgroundSeen: Boolean(p.seen?.background),
+    backgroundSeen: Boolean(p.seen?.spot1),
     report: reportOf(p.id)?.status ?? null };
 }
 
-// 한 번 본 안내(배경 팝업)는 별명 기록에 남겨, 같은 별명으로 다시 들어오면 자동으로 띄우지 않습니다.
-const SEEN_KEYS = ['background'];
+// 배경 팝업은 ① 돌핀 부두를 처음 열 때 한 번 뜹니다(spot1). 본 기록은 별명에 남겨 같은 별명이면 다시 자동으로 띄우지 않습니다.
+const SEEN_KEYS = ['spot1'];
 async function markSeen(req, res) {
   const user = requireRole(req, 'student');
   const { key } = await readJson(req);
